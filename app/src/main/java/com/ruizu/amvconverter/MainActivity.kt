@@ -7,10 +7,20 @@ import android.content.Intent
 import android.net.Uri
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
+import android.animation.ValueAnimator
 import android.view.View
+import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.widget.*
+import android.text.TextUtils
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
@@ -28,126 +38,147 @@ class MainActivity : Activity() {
     }
 
     private lateinit var selectedFile: TextView
-    private lateinit var modeGroup: RadioGroup
     private lateinit var statusText: TextView
     private lateinit var progressBar: ProgressBar
-    private lateinit var convertButton: Button
+    private lateinit var convertButton: ShineButton
+
+    private lateinit var fitButton: ShineButton
+    private lateinit var fillButton: ShineButton
+    private lateinit var stretchButton: ShineButton
 
     private var selectedUri: Uri? = null
     private var pendingOutput: File? = null
 
     private val gold = Color.rgb(218, 178, 85)
-    private val lightGold = Color.rgb(245, 218, 151)
+    private val lightGold = Color.rgb(255, 226, 155)
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = Color.rgb(10, 10, 11)
-        window.navigationBarColor = Color.rgb(10, 10, 11)
+        window.statusBarColor = Color.rgb(8, 8, 10)
+        window.navigationBarColor = Color.rgb(8, 8, 10)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 32, 28, 24)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(48), dp(20), dp(28))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.rgb(12, 13, 15),
-                    Color.rgb(43, 44, 46),
-                    Color.rgb(19, 20, 22),
-                    Color.rgb(7, 8, 9)
+                    Color.rgb(5, 6, 9),
+                    Color.rgb(31, 27, 20),
+                    Color.rgb(13, 13, 15),
+                    Color.rgb(4, 5, 7)
                 )
             )
         }
 
         val title = TextView(this).apply {
-            text = "AMV Converter"
-            textSize = 28f
-            setTypeface(null, Typeface.BOLD)
+            text = "AMV CONVERTER"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTypeface(Typeface.create("sans-serif", Typeface.BOLD))
             setTextColor(lightGold)
+            letterSpacing = 0.06f
         }
-        root.addView(title)
+        root.addView(title, matchWidth())
 
         val subtitle = TextView(this).apply {
-            text = "RUIZU EDITION"
-            textSize = 15f
+            text = "R U I Z U   E D I T I O N"
+            textSize = 13f
+            gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
             setTextColor(gold)
-            letterSpacing = 0.15f
-            setPadding(0, 4, 0, 24)
+            setPadding(0, dp(7), 0, dp(22))
         }
-        root.addView(subtitle)
+        root.addView(subtitle, matchWidth())
 
-        val choose = Button(this).apply {
-            text = "Choose a video"
-            setTextColor(lightGold)
-            textSize = 16f
-            background = metallicButton()
+        val chooseButton = ShineButton(
+            this, "▶   CHOOSE A VIDEO", gold, false, true
+        ).apply {
+            textSize = 17f
             setOnClickListener { chooseVideo() }
         }
-        root.addView(choose)
+        root.addView(chooseButton, buttonParams(60))
 
         selectedFile = TextView(this).apply {
             text = "No video selected"
             textSize = 14f
+            gravity = Gravity.CENTER
             setTextColor(lightGold)
-            setPadding(0, 16, 0, 24)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(dp(8), dp(14), dp(8), dp(18))
         }
-        root.addView(selectedFile)
+        root.addView(selectedFile, matchWidth())
 
-        val modeTitle = TextView(this).apply {
-            text = "Video sizing"
-            textSize = 20f
+        val sizingTitle = TextView(this).apply {
+            text = "—  VIDEO SIZING  —"
+            textSize = 17f
+            gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
             setTextColor(gold)
+            letterSpacing = 0.12f
+            setPadding(0, dp(5), 0, dp(13))
         }
-        root.addView(modeTitle)
+        root.addView(sizingTitle, matchWidth())
 
-        modeGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
 
-        val modes = listOf(
-            "Fit Entire Video" to "fit",
-            "Fill Screen" to "fill",
-            "Stretch to Screen" to "stretch"
+        fitButton = ShineButton(
+            this, "FIT\nENTIRE\nVIDEO", gold, true, false
         )
 
-        modes.forEach { (label, value) ->
-            val radio = RadioButton(this).apply {
-                text = label
-                tag = value
-                textSize = 16f
-                setTextColor(lightGold)
-                buttonTintList = ColorStateList.valueOf(gold)
-                id = ViewId.next()
-                setPadding(4, 8, 4, 8)
+        fillButton = ShineButton(
+            this, "FILL\nSCREEN", gold, false, false
+        )
+
+        stretchButton = ShineButton(
+            this, "STRETCH\nTO SCREEN", gold, false, false
+        )
+
+        val modeButtons = listOf(
+            fitButton to "fit",
+            fillButton to "fill",
+            stretchButton to "stretch"
+        )
+
+        modeButtons.forEach { (button, mode) ->
+            val params = LinearLayout.LayoutParams(
+                0, dp(100), 1f
+            ).apply {
+                setMargins(dp(3), 0, dp(3), 0)
             }
 
-            modeGroup.addView(radio)
-
-            if (prefs.getString("sizing_mode", "fit") == value) {
-                modeGroup.check(radio.id)
+            button.textSize = 12f
+            button.setOnClickListener {
+                prefs.edit().putString("sizing_mode", mode).apply()
+                updateModeButtons(mode)
             }
+
+            modeRow.addView(button, params)
         }
 
-        modeGroup.setOnCheckedChangeListener { group, checkedId ->
-            val radio = group.findViewById<RadioButton>(checkedId)
-            if (radio != null) {
-                prefs.edit()
-                    .putString("sizing_mode", radio.tag as String)
-                    .apply()
-            }
-        }
+        root.addView(modeRow, matchWidth())
 
-        root.addView(modeGroup)
+        val savedMode = prefs.getString("sizing_mode", "fit") ?: "fit"
+        updateModeButtons(savedMode)
 
         val details = TextView(this).apply {
-            text = "Test output profile: 288 × 240, 15 FPS, 22,050 Hz mono audio."
-            textSize = 13f
+            text = "300 × 240    •    15 FPS    •    22,050 Hz MONO"
+            textSize = 11f
+            gravity = Gravity.CENTER
             setTextColor(lightGold)
-            setPadding(0, 20, 0, 16)
+            letterSpacing = 0.03f
+            setPadding(0, dp(20), 0, dp(20))
         }
-        root.addView(details)
+        root.addView(details, matchWidth())
 
         progressBar = ProgressBar(this).apply {
             isIndeterminate = true
@@ -157,51 +188,52 @@ class MainActivity : Activity() {
         root.addView(progressBar)
 
         statusText = TextView(this).apply {
-            text = "Ready to convert."
+            text = "READY TO CONVERT"
             textSize = 13f
-            setTextColor(lightGold)
-            setPadding(0, 12, 0, 12)
-        }
-        root.addView(statusText)
-
-        convertButton = Button(this).apply {
-            text = "Convert to AMV"
-            setTextColor(lightGold)
-            textSize = 17f
+            gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
-            background = metallicButton()
+            setTextColor(lightGold)
+            letterSpacing = 0.07f
+            setPadding(0, dp(12), 0, dp(15))
+        }
+        root.addView(statusText, matchWidth())
+
+        convertButton = ShineButton(
+            this, "⟳   CONVERT TO AMV", gold, false, true
+        ).apply {
+            textSize = 19f
+            setTypeface(null, Typeface.BOLD)
             setOnClickListener { startConversion() }
         }
-        root.addView(convertButton)
+        root.addView(convertButton, buttonParams(76))
 
-        val note = TextView(this).apply {
-            text = "AMV output: 288 × 240, 15 FPS, IMA ADPCM audio. Choose a video with an audio track."
-            textSize = 12f
-            setTextColor(Color.rgb(190, 169, 125))
-            setPadding(0, 22, 0, 0)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(5, 6, 8))
+            isFillViewport = true
+            addView(root)
         }
-        root.addView(note)
 
-        setContentView(
-            ScrollView(this).apply {
-                setBackgroundColor(Color.rgb(10, 10, 11))
-                addView(root)
-            }
-        )
+        setContentView(scroll)
     }
 
-    private fun metallicButton(): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.rgb(65, 66, 68),
-                Color.rgb(27, 28, 30),
-                Color.rgb(12, 13, 15)
-            )
+    private fun matchWidth(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+    private fun buttonParams(height: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(height)
         ).apply {
-            cornerRadius = 14f
-            setStroke(2, gold)
+            setMargins(0, dp(3), 0, dp(3))
         }
+
+    private fun updateModeButtons(mode: String) {
+        fitButton.setSelectedStyle(mode == "fit")
+        fillButton.setSelectedStyle(mode == "fill")
+        stretchButton.setSelectedStyle(mode == "stretch")
     }
 
     private fun chooseVideo() {
@@ -226,7 +258,7 @@ class MainActivity : Activity() {
 
         convertButton.isEnabled = false
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Preparing your video..."
+        statusText.text = "PREPARING YOUR VIDEO..."
 
         Thread {
             try {
@@ -272,7 +304,7 @@ class MainActivity : Activity() {
                     "-f amv ${outputFile.absolutePath}"
 
                 runOnUiThread {
-                    statusText.text = "Converting video to AMV..."
+                    statusText.text = "CONVERTING VIDEO..."
                 }
 
                 FFmpegKit.executeAsync(command) { session ->
@@ -287,14 +319,13 @@ class MainActivity : Activity() {
                         ) {
                             pendingOutput = outputFile
                             statusText.text =
-                                "Conversion finished! Choose where to save your AMV file."
+                                "CONVERSION COMPLETE — CHOOSE SAVE LOCATION"
                             saveConvertedFile()
                         } else {
-                            statusText.text =
-                                "Conversion failed. Try another video with an audio track."
+                            statusText.text = "CONVERSION FAILED"
                             Toast.makeText(
                                 this,
-                                "AMV conversion failed. We'll investigate the error.",
+                                "AMV conversion failed. Try another video with an audio track.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -305,7 +336,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     convertButton.isEnabled = true
-                    statusText.text = "Could not prepare the selected video."
+                    statusText.text = "COULD NOT PREPARE VIDEO"
                     Toast.makeText(
                         this,
                         e.message ?: "An error occurred.",
@@ -347,11 +378,11 @@ class MainActivity : Activity() {
                 val source = pendingOutput
 
                 if (source == null) {
-                    statusText.text = "The converted file could not be found."
+                    statusText.text = "CONVERTED FILE NOT FOUND"
                     return
                 }
 
-                statusText.text = "Saving AMV file..."
+                statusText.text = "SAVING AMV FILE..."
 
                 Thread {
                     try {
@@ -365,7 +396,7 @@ class MainActivity : Activity() {
 
                         runOnUiThread {
                             pendingOutput = null
-                            statusText.text = "Your AMV file has been saved!"
+                            statusText.text = "AMV FILE SAVED SUCCESSFULLY"
                             Toast.makeText(
                                 this,
                                 "AMV file saved successfully!",
@@ -374,7 +405,7 @@ class MainActivity : Activity() {
                         }
                     } catch (e: Exception) {
                         runOnUiThread {
-                            statusText.text = "Could not save the AMV file."
+                            statusText.text = "COULD NOT SAVE AMV FILE"
                             Toast.makeText(
                                 this,
                                 e.message ?: "Save failed.",
@@ -386,13 +417,143 @@ class MainActivity : Activity() {
 
             } else {
                 statusText.text =
-                    "Saving cancelled. Your converted file is still available in the app temporarily."
+                    "SAVE CANCELLED — FILE TEMPORARILY RETAINED"
             }
         }
     }
 }
 
-private object ViewId {
-    private var current = 2000
-    fun next(): Int = ++current
+class ShineButton(
+    context: android.content.Context,
+    label: String,
+    private val accent: Int,
+    selected: Boolean,
+    private val animateLight: Boolean
+) : TextView(context) {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bounds = RectF()
+    private var shinePosition = -0.5f
+    private var selectedStyle = selected
+    private var animator: ValueAnimator? = null
+
+    init {
+        text = label
+        gravity = Gravity.CENTER
+        setTextColor(Color.rgb(255, 226, 155))
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+        setPadding(8, 8, 8, 8)
+        isAllCaps = false
+        background = null
+        setShadowLayer(5f, 0f, 0f, Color.rgb(90, 55, 5))
+        setSelectedStyle(selected)
+    }
+
+    fun setSelectedStyle(selected: Boolean) {
+        selectedStyle = selected
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+
+        if (w <= 0f || h <= 0f) {
+            super.onDraw(canvas)
+            return
+        }
+
+        val radius = 14f * resources.displayMetrics.density
+        bounds.set(1f, 1f, w - 1f, h - 1f)
+
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.rgb(62, 59, 51),
+                Color.rgb(24, 24, 24),
+                Color.rgb(7, 8, 10)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(bounds, radius, radius, paint)
+        paint.shader = null
+
+        val save = canvas.save()
+        val clipPath = Path().apply {
+            addRoundRect(bounds, radius, radius, Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
+
+        if (animateLight) {
+            val shineX = shinePosition * w
+            val shineWidth = w * 0.30f
+
+            paint.shader = LinearGradient(
+                shineX - shineWidth,
+                0f,
+                shineX + shineWidth,
+                0f,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb(35, 255, 210, 100),
+                    Color.argb(150, 255, 235, 175),
+                    Color.argb(35, 255, 210, 100),
+                    Color.TRANSPARENT
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+
+            canvas.save()
+            canvas.rotate(-12f, w / 2f, h / 2f)
+            canvas.drawRect(-w, -h, w * 2f, h * 2f, paint)
+            canvas.restore()
+            paint.shader = null
+        }
+
+        canvas.restoreToCount(save)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = if (selectedStyle) 3.5f else 1.5f
+        paint.color = if (selectedStyle) {
+            Color.rgb(255, 207, 93)
+        } else {
+            accent
+        }
+        paint.setShadowLayer(
+            if (selectedStyle) 12f else 3f,
+            0f, 0f,
+            if (selectedStyle) accent else Color.TRANSPARENT
+        )
+        canvas.drawRoundRect(bounds, radius, radius, paint)
+        paint.clearShadowLayer()
+        paint.style = Paint.Style.FILL
+
+        super.onDraw(canvas)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+
+        if (animateLight && animator == null) {
+            animator = ValueAnimator.ofFloat(-0.5f, 1.5f).apply {
+                duration = 2800L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    shinePosition = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
+    }
 }
