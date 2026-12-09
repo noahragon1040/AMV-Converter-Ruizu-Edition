@@ -12,16 +12,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
 
-      - name: Extract Android project
-        run: |
-          unzip AMV-Converter-Ruizu-Edition-source.zip -d /tmp/amv-source
-          cp -a /tmp/amv-source/AMV-Converter-Ruizu-Edition/app .
-          cp /tmp/amv-source/AMV-Converter-Ruizu-Edition/build.gradle .
-          cp /tmp/amv-source/AMV-Converter-Ruizu-Edition/gradle.properties .
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -29,7 +23,33 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build debug APK
+      - name: Extract Android project
+        run: |
+          unzip -q AMV-Converter-Ruizu-Edition-source.zip -d /tmp/amv-source
+          cp -a /tmp/amv-source/AMV-Converter-Ruizu-Edition/. .
+
+      - name: Set Java and Kotlin targets to 17
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          s = s.replace(
+              "android {",
+              """android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }""",
+              1
+          )
+          p.write_text(s)
+          PY
+
+      - name: Build APK
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
@@ -40,4 +60,3 @@ jobs:
         with:
           name: AMV-Converter-preview
           path: app/build/outputs/apk/debug/*.apk
-          
