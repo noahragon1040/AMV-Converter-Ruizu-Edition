@@ -20,7 +20,7 @@ class MainActivity : Activity() {
     private val pickVideoRequest = 1001
     private val saveVideoRequest = 1002
 
-    private val outputWidth = 288
+    private val outputWidth = 300
     private val outputHeight = 240
 
     private val prefs by lazy {
