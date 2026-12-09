@@ -1,3 +1,4 @@
+
 package com.ruizu.amvconverter
 
 import android.app.Activity
@@ -13,7 +14,6 @@ import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.Path
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.LayerDrawable
@@ -73,7 +73,9 @@ class MainActivity : Activity() {
             resources, R.drawable.amv_sunlight_bg
         )
 
-        val photoLayer = BitmapDrawable(resources, backgroundBitmap).apply {
+        val photoLayer = BitmapDrawable(
+            resources, backgroundBitmap
+        ).apply {
             gravity = Gravity.FILL
         }
 
@@ -86,18 +88,18 @@ class MainActivity : Activity() {
             )
         )
 
-        val layeredBackground =
-            LayerDrawable(arrayOf(photoLayer, darkOverlay))
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(84), dp(20), dp(28))
-            background = layeredBackground
+            background = LayerDrawable(
+                arrayOf(photoLayer, darkOverlay)
+            )
         }
 
         val title = TextView(this).apply {
-            val titleText = android.text.SpannableString("AMV CONVERTER")
+            val titleText =
+                android.text.SpannableString("AMV CONVERTER")
 
             titleText.setSpan(
                 android.text.style.ForegroundColorSpan(platinum),
@@ -114,7 +116,9 @@ class MainActivity : Activity() {
             text = titleText
             textSize = 29f
             gravity = Gravity.CENTER
-            setTypeface(Typeface.create("sans-serif", Typeface.BOLD))
+            setTypeface(
+                Typeface.create("sans-serif", Typeface.BOLD)
+            )
             letterSpacing = 0.035f
             setShadowLayer(8f, 0f, 2f, Color.BLACK)
         }
@@ -149,9 +153,10 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(25, 27, 31))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
-            setTypeface(Typeface.create("sans-serif", Typeface.BOLD))
+            setTypeface(
+                Typeface.create("sans-serif", Typeface.BOLD)
+            )
             setPadding(dp(10), dp(13), dp(10), dp(13))
-
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -163,7 +168,6 @@ class MainActivity : Activity() {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(2), Color.rgb(235, 239, 247))
             }
-
             elevation = dp(3).toFloat()
         }
 
@@ -201,7 +205,7 @@ class MainActivity : Activity() {
             this, "STRETCH\nTO SCREEN", gold, false, true
         )
 
-        val modeButtons = listOf(
+        val modeButtons: List<Pair<ShineButton, String>> = listOf(
             fitButton to "fit",
             fillButton to "fill",
             stretchButton to "stretch"
@@ -215,9 +219,10 @@ class MainActivity : Activity() {
             }
 
             button.textSize = 12f
-
             button.setOnClickListener {
-                prefs.edit().putString("sizing_mode", mode).apply()
+                prefs.edit()
+                    .putString("sizing_mode", mode)
+                    .apply()
                 updateModeButtons(mode)
             }
 
@@ -226,7 +231,9 @@ class MainActivity : Activity() {
 
         root.addView(modeRow, matchWidth())
 
-        val savedMode = prefs.getString("sizing_mode", "fit") ?: "fit"
+        val savedMode =
+            prefs.getString("sizing_mode", "fit") ?: "fit"
+
         updateModeButtons(savedMode)
 
         val details = TextView(this).apply {
@@ -241,7 +248,6 @@ class MainActivity : Activity() {
 
         root.addView(details, matchWidth())
 
-        // Horizontal progress bar using actual FFmpeg statistics.
         progressBar = ProgressBar(
             this,
             null,
@@ -318,7 +324,6 @@ class MainActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "video/*"
         }
-
         startActivityForResult(intent, pickVideoRequest)
     }
 
@@ -328,24 +333,17 @@ class MainActivity : Activity() {
         contentResolver.query(
             uri,
             arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
+            null, null, null
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(
                     OpenableColumns.DISPLAY_NAME
                 )
-
-                if (index >= 0) {
-                    name = cursor.getString(index)
-                }
+                if (index >= 0) name = cursor.getString(index)
             }
         }
 
-        return name
-            ?: uri.lastPathSegment
-            ?: "Converted_Video"
+        return name ?: uri.lastPathSegment ?: "Converted_Video"
     }
 
     private fun makeOutputName(originalName: String): String {
@@ -355,8 +353,7 @@ class MainActivity : Activity() {
             .ifBlank { "Converted_Video" }
 
         val safeName = baseName.replace(
-            Regex("[\\\\/:*?\"<>|]"),
-            "_"
+            Regex("[\\\\/:*?\"<>|]"), "_"
         )
 
         return "$safeName.amv"
@@ -369,11 +366,9 @@ class MainActivity : Activity() {
     }
 
     private fun showConversionError(details: String) {
-        val cleanDetails = details
-            .ifBlank {
-                "FFmpeg did not provide additional error information."
-            }
-            .takeLast(5000)
+        val cleanDetails = details.ifBlank {
+            "FFmpeg did not provide additional error information."
+        }.takeLast(5000)
 
         AlertDialog.Builder(this)
             .setTitle("AMV CONVERSION FAILED")
@@ -401,11 +396,8 @@ class MainActivity : Activity() {
         statusText.text = "PREPARING YOUR VIDEO..."
 
         Thread {
-            var inputFile: File? = null
-            var outputFile: File? = null
-
             try {
-                inputFile = File(
+                val inputFile = File(
                     cacheDir,
                     "amv_input_${System.currentTimeMillis()}"
                 )
@@ -418,14 +410,11 @@ class MainActivity : Activity() {
                     "Could not read the selected video."
                 )
 
-                // Read the actual source video duration.
                 var durationMs = 0L
-
                 val retriever = MediaMetadataRetriever()
 
                 try {
                     retriever.setDataSource(inputFile.absolutePath)
-
                     durationMs = retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_DURATION
                     )?.toLongOrNull() ?: 0L
@@ -438,7 +427,7 @@ class MainActivity : Activity() {
                     }
                 }
 
-                outputFile = File(
+                val outputFile = File(
                     cacheDir,
                     "amv_output_${System.currentTimeMillis()}.amv"
                 )
@@ -446,20 +435,15 @@ class MainActivity : Activity() {
                 val sizingMode =
                     prefs.getString("sizing_mode", "fit") ?: "fit"
 
-                // Each sizing mode has its own independent behavior.
                 val baseVideoFilter = when (sizingMode) {
-
-                    // Fill: enlarge to cover the screen, cropping sides.
                     "fill" ->
                         "scale=$outputWidth:$outputHeight:" +
                         "force_original_aspect_ratio=increase," +
                         "crop=$outputWidth:$outputHeight"
 
-                    // Stretch: use the entire display, changing proportions.
                     "stretch" ->
                         "scale=$outputWidth:$outputHeight"
 
-                    // Fit: preserve the entire original picture.
                     else ->
                         "scale=$outputWidth:$outputHeight:" +
                         "force_original_aspect_ratio=decrease," +
@@ -467,7 +451,7 @@ class MainActivity : Activity() {
                         "(ow-iw)/2:(oh-ih)/2:black"
                 }
 
-                // Preserve the existing 30-pixel rightward adjustment.
+                // Keep the existing 30-pixel rightward adjustment.
                 val videoFilter =
                     "$baseVideoFilter," +
                     "pad=330:240:30:0:black," +
@@ -497,36 +481,19 @@ class MainActivity : Activity() {
                     }
                 }
 
-                val finalOutput = outputFile
-
-                // Completion callback.
-                // Statistics callback supplies real FFmpeg progress.
                 FFmpegKit.executeAsync(
                     command,
-
                     { session ->
                         val success =
                             ReturnCode.isSuccess(session.returnCode)
 
-                        val outputText =
-                            session.output ?: ""
-
-                        val stackTrace =
-                            session.failStackTrace ?: ""
+                        val outputText = session.output ?: ""
 
                         val errorDetails = buildString {
                             append("FFmpeg return code: ")
                             append(session.returnCode)
                             append("\n\n")
-
-                            if (outputText.isNotBlank()) {
-                                append(outputText)
-                                append("\n\n")
-                            }
-
-                            if (stackTrace.isNotBlank()) {
-                                append(stackTrace)
-                            }
+                            append(outputText)
 
                             if (
                                 outputText.contains(
@@ -552,14 +519,13 @@ class MainActivity : Activity() {
 
                             if (
                                 success &&
-                                finalOutput.exists() &&
-                                finalOutput.length() > 0
+                                outputFile.exists() &&
+                                outputFile.length() > 0
                             ) {
                                 progressBar.progress = 100
-                                pendingOutput = finalOutput
+                                pendingOutput = outputFile
                                 statusText.text =
                                     "CONVERSION COMPLETE — CHOOSE SAVE LOCATION"
-
                                 saveConvertedFile()
                             } else {
                                 statusText.text = "CONVERSION FAILED"
@@ -567,13 +533,10 @@ class MainActivity : Activity() {
                             }
                         }
                     },
-
                     null,
-
                     { statistics ->
                         if (durationMs > 0L) {
                             val processedMs = statistics.time
-
                             val percent = (
                                 processedMs.toDouble() /
                                 durationMs.toDouble() * 100.0
@@ -585,7 +548,6 @@ class MainActivity : Activity() {
 
                             runOnUiThread {
                                 progressBar.progress = percent
-
                                 statusText.text = String.format(
                                     Locale.US,
                                     "CONVERTING VIDEO... %d%%  •  %02d:%02d PROCESSED",
@@ -594,6 +556,194 @@ class MainActivity : Activity() {
                                     remainingSeconds
                                 )
                             }
-                        } else {
-                            runOnUiThread {
-                                statusText.text 
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    convertButton.isEnabled = true
+                    statusText.text = "CONVERSION FAILED"
+                    showConversionError(
+                        e.message ?: "An unexpected error occurred."
+                    )
+                }
+            }
+        }.start()
+    }
+
+    private fun saveConvertedFile() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, pendingOutputName)
+        }
+
+        startActivityForResult(intent, saveVideoRequest)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == pickVideoRequest &&
+            resultCode == Activity.RESULT_OK
+        ) {
+            val uri = data?.data ?: return
+            selectedUri = uri
+            selectedDisplayName = getDisplayName(uri)
+            selectedFile.text = selectedDisplayName
+            statusText.text = "READY TO CONVERT"
+            progressBar.progress = 0
+        }
+
+        if (requestCode == saveVideoRequest) {
+            if (resultCode == Activity.RESULT_OK) {
+                val destination = data?.data
+                val source = pendingOutput
+
+                if (destination != null && source != null) {
+                    try {
+                        contentResolver.openOutputStream(destination)?.use {
+                            output ->
+                            source.inputStream().use { input ->
+                                input.copyTo(output)
+                            }
+                        } ?: throw Exception("Could not create output file.")
+
+                        statusText.text = "AMV FILE SAVED SUCCESSFULLY"
+                        Toast.makeText(
+                            this,
+                            "Your AMV video has been saved.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (e: Exception) {
+                        statusText.text = "SAVE FAILED"
+                        showConversionError(
+                            e.message ?: "Could not save the AMV file."
+                        )
+                    }
+                }
+            } else {
+                statusText.text = "CONVERSION COMPLETE — FILE NOT SAVED"
+            }
+        }
+    }
+}
+
+/*
+ * Custom gold button used throughout the interface.
+ * This class is included here so MainActivity can find it.
+ */
+class ShineButton(
+    context: android.content.Context,
+    label: String,
+    private val accent: Int,
+    selected: Boolean,
+    private val rounded: Boolean
+) : TextView(context) {
+
+    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var shinePosition = -1f
+    private var selectedStyle = selected
+
+    private val shineAnimator = ValueAnimator.ofFloat(-1f, 1.5f).apply {
+        duration = 2600L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            shinePosition = it.animatedValue as Float
+            invalidate()
+        }
+        start()
+    }
+
+    init {
+        text = label
+        gravity = Gravity.CENTER
+        setTextColor(Color.rgb(24, 23, 20))
+        setTypeface(
+            Typeface.create("sans-serif", Typeface.BOLD)
+        )
+        setPadding(8, 8, 8, 8)
+        isAllCaps = false
+        elevation =  dpValue(4).toFloat()
+        setSelectedStyle(selected)
+    }
+
+    private fun dpValue(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    fun setSelectedStyle(selected: Boolean) {
+        selectedStyle = selected
+
+        val top = if (selected) {
+            Color.rgb(255, 229, 165)
+        } else {
+            Color.rgb(221, 185, 105)
+        }
+
+        val bottom = if (selected) {
+            Color.rgb(178, 126, 39)
+        } else {
+            Color.rgb(117, 79, 28)
+        }
+
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, accent, bottom)
+        ).apply {
+            cornerRadius = if (rounded) dpValue(14).toFloat() else 0f
+            setStroke(
+                dpValue(if (selected) 2 else 1),
+                if (selected) Color.WHITE else Color.rgb(238, 207, 135)
+            )
+        }
+
+        setTextColor(Color.rgb(28, 25, 18))
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        if (!isEnabled) return
+
+        val save = canvas.save()
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+
+        val shineWidth = width * 0.22f
+        val center = shinePosition * width
+        val left = center - shineWidth
+        val right = center + shineWidth
+
+        shinePaint.shader = LinearGradient(
+            left, 0f, right, height.toFloat(),
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb(85, 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        canvas.save()
+        canvas.clipRect(rect)
+        canvas.drawRoundRect(
+            rect,
+            dpValue(14).toFloat(),
+            dpValue(14).toFloat(),
+            shinePaint
+        )
+        canvas.restore()
+
+        shinePaint.shader = null
+        canvas.restoreToCount(save)
+    }
+}
