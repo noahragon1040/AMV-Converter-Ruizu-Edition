@@ -9,18 +9,29 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.widget.*
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
+import java.io.File
 
 class MainActivity : Activity() {
 
     private val pickVideoRequest = 1001
+    private val saveVideoRequest = 1002
+
     private val prefs by lazy {
         getSharedPreferences("amv_settings", MODE_PRIVATE)
     }
 
     private lateinit var selectedFile: TextView
     private lateinit var modeGroup: RadioGroup
+    private lateinit var statusText: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var convertButton: Button
+
     private var selectedUri: Uri? = null
+    private var pendingOutput: File? = null
 
     private val gold = Color.rgb(218, 178, 85)
     private val lightGold = Color.rgb(245, 218, 151)
@@ -135,24 +146,33 @@ class MainActivity : Activity() {
         }
         root.addView(details)
 
-        val convert = Button(this).apply {
+        progressBar = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(gold)
+            visibility = View.GONE
+        }
+        root.addView(progressBar)
+
+        statusText = TextView(this).apply {
+            text = "Ready to convert."
+            textSize = 13f
+            setTextColor(lightGold)
+            setPadding(0, 12, 0, 12)
+        }
+        root.addView(statusText)
+
+        convertButton = Button(this).apply {
             text = "Convert to AMV"
             setTextColor(lightGold)
             textSize = 17f
             setTypeface(null, Typeface.BOLD)
             background = metallicButton()
-            setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    "The AMV encoding engine is not connected yet. This preview confirms the app interface and saved sizing preference.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            setOnClickListener { startConversion() }
         }
-        root.addView(convert)
+        root.addView(convertButton)
 
         val note = TextView(this).apply {
-            text = "Preview build: video selection and sizing preference are ready. AMV conversion will be enabled after the encoder is integrated and tested."
+            text = "AMV output: 300 × 240, 15 FPS, IMA ADPCM audio. Choose a video with an audio track for this first version."
             textSize = 12f
             setTextColor(Color.rgb(190, 169, 125))
             setPadding(0, 22, 0, 0)
@@ -189,6 +209,120 @@ class MainActivity : Activity() {
         startActivityForResult(intent, pickVideoRequest)
     }
 
+    private fun startConversion() {
+        val uri = selectedUri
+
+        if (uri == null) {
+            Toast.makeText(
+                this,
+                "Please choose a video first.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        convertButton.isEnabled = false
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Preparing your video..."
+
+        Thread {
+            try {
+                val inputFile = File(
+                    cacheDir,
+                    "amv_input_${System.currentTimeMillis()}"
+                )
+
+                contentResolver.openInputStream(uri)?.use { input ->
+                    inputFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: throw Exception("Could not read selected video.")
+
+                val outputFile = File(
+                    cacheDir,
+                    "amv_output_${System.currentTimeMillis()}.amv"
+                )
+
+                val sizingMode = prefs.getString("sizing_mode", "fit")
+
+                val videoFilter = when (sizingMode) {
+                    "fill" ->
+                        "scale=300:240:force_original_aspect_ratio=increase,crop=300:240"
+
+                    "stretch" ->
+                        "scale=300:240"
+
+                    else ->
+                        "scale=300:240:force_original_aspect_ratio=decrease,pad=300:240:(ow-iw)/2:(oh-ih)/2:black"
+                }
+
+                val command =
+                    "-y -i ${inputFile.absolutePath} " +
+                    "-map 0:v:0 -map 0:a:0 " +
+                    "-vf \"$videoFilter\" " +
+                    "-r 15 " +
+                    "-c:v amv " +
+                    "-pix_fmt yuvj420p " +
+                    "-c:a adpcm_ima_amv " +
+                    "-ar 22050 -ac 1 " +
+                    "-block_size 1470 " +
+                    "-f amv ${outputFile.absolutePath}"
+
+                runOnUiThread {
+                    statusText.text = "Converting video to AMV..."
+                }
+
+                FFmpegKit.executeAsync(command) { session ->
+                    val success = ReturnCode.isSuccess(session.returnCode)
+
+                    runOnUiThread {
+                        progressBar.visibility = View.GONE
+                        convertButton.isEnabled = true
+
+                        if (success && outputFile.exists() &&
+                            outputFile.length() > 0
+                        ) {
+                            pendingOutput = outputFile
+                            statusText.text =
+                                "Conversion finished! Choose where to save your AMV file."
+                            saveConvertedFile()
+                        } else {
+                            statusText.text =
+                                "Conversion failed. Try another video with an audio track."
+                            Toast.makeText(
+                                this,
+                                "AMV conversion failed. We'll investigate the error.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    convertButton.isEnabled = true
+                    statusText.text = "Could not prepare the selected video."
+                    Toast.makeText(
+                        this,
+                        e.message ?: "An error occurred.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun saveConvertedFile() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, "Converted_Video.amv")
+        }
+
+        startActivityForResult(intent, saveVideoRequest)
+    }
+
     @Deprecated("Legacy result callback kept for broad Android compatibility")
     override fun onActivityResult(
         requestCode: Int,
@@ -201,6 +335,56 @@ class MainActivity : Activity() {
             selectedUri = data?.data
             selectedFile.text =
                 selectedUri?.lastPathSegment ?: "Video selected"
+        }
+
+        if (requestCode == saveVideoRequest) {
+            val destination = data?.data
+
+            if (resultCode == RESULT_OK && destination != null) {
+                val source = pendingOutput
+
+                if (source == null) {
+                    statusText.text = "The converted file could not be found."
+                    return
+                }
+
+                statusText.text = "Saving AMV file..."
+
+                Thread {
+                    try {
+                        contentResolver.openOutputStream(destination)?.use { output ->
+                            source.inputStream().use { input ->
+                                input.copyTo(output)
+                            }
+                        } ?: throw Exception("Could not save the file.")
+
+                        source.delete()
+
+                        runOnUiThread {
+                            pendingOutput = null
+                            statusText.text = "Your AMV file has been saved!"
+                            Toast.makeText(
+                                this,
+                                "AMV file saved successfully!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            statusText.text = "Could not save the AMV file."
+                            Toast.makeText(
+                                this,
+                                e.message ?: "Save failed.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }.start()
+
+            } else {
+                statusText.text =
+                    "Saving cancelled. Your converted file is still available in the app temporarily."
+            }
         }
     }
 }
