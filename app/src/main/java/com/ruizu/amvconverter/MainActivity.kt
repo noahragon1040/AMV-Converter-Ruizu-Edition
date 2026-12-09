@@ -20,6 +20,9 @@ class MainActivity : Activity() {
     private val pickVideoRequest = 1001
     private val saveVideoRequest = 1002
 
+    private val outputWidth = 288
+    private val outputHeight = 240
+
     private val prefs by lazy {
         getSharedPreferences("amv_settings", MODE_PRIVATE)
     }
@@ -139,7 +142,7 @@ class MainActivity : Activity() {
         root.addView(modeGroup)
 
         val details = TextView(this).apply {
-            text = "Target player profile: 300 × 240, 15 FPS, 22,050 Hz mono audio."
+            text = "Test output profile: 288 × 240, 15 FPS, 22,050 Hz mono audio."
             textSize = 13f
             setTextColor(lightGold)
             setPadding(0, 20, 0, 16)
@@ -172,7 +175,7 @@ class MainActivity : Activity() {
         root.addView(convertButton)
 
         val note = TextView(this).apply {
-            text = "AMV output: 300 × 240, 15 FPS, IMA ADPCM audio. Choose a video with an audio track for this first version."
+            text = "AMV output: 288 × 240, 15 FPS, IMA ADPCM audio. Choose a video with an audio track."
             textSize = 12f
             setTextColor(Color.rgb(190, 169, 125))
             setPadding(0, 22, 0, 0)
@@ -247,13 +250,13 @@ class MainActivity : Activity() {
 
                 val videoFilter = when (sizingMode) {
                     "fill" ->
-                        "scale=300:240:force_original_aspect_ratio=increase,crop=300:240"
+                        "scale=$outputWidth:$outputHeight:force_original_aspect_ratio=increase,crop=$outputWidth:$outputHeight"
 
                     "stretch" ->
-                        "scale=300:240"
+                        "scale=$outputWidth:$outputHeight"
 
                     else ->
-                        "scale=300:240:force_original_aspect_ratio=decrease,pad=300:240:(ow-iw)/2:(oh-ih)/2:black"
+                        "scale=$outputWidth:$outputHeight:force_original_aspect_ratio=decrease,pad=$outputWidth:$outputHeight:(ow-iw)/2:(oh-ih)/2:black"
                 }
 
                 val command =
