@@ -6,13 +6,22 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Get project files
+      - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Extract Android project
+        run: |
+          unzip AMV-Converter-Ruizu-Edition-source.zip -d /tmp/amv-source
+          cp -a /tmp/amv-source/AMV-Converter-Ruizu-Edition/app .
+          cp /tmp/amv-source/AMV-Converter-Ruizu-Edition/build.gradle .
+          cp /tmp/amv-source/AMV-Converter-Ruizu-Edition/gradle.properties .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -20,17 +29,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
+          arguments: assembleDebug
 
-      - name: Build Android APK
-        run: gradle assembleDebug
-
-      - name: Save APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AMV-Converter-APK
+          name: AMV-Converter-preview
           path: app/build/outputs/apk/debug/*.apk
           
