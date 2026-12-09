@@ -1,3 +1,4 @@
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -9,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId 'com.ruizu.amvconverter'
-        minSdk 23
+        minSdk 24
         targetSdk 35
         versionCode 1
         versionName '0.1'
@@ -18,4 +19,8 @@ android {
     buildFeatures {
         buildConfig true
     }
+}
+
+dependencies {
+    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9'
 }
