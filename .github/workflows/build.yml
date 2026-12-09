@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,6 +27,16 @@ jobs:
         run: |
           unzip -q AMV-Converter-Ruizu-Edition-source.zip -d /tmp/amv-source
           cp -a /tmp/amv-source/AMV-Converter-Ruizu-Edition/. .
+
+      - name: Save extracted project files to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app build.gradle gradle.properties
+          if ! git diff --cached --quiet; then
+            git commit -m "Add extracted Android project files"
+            git push
+          fi
 
       - name: Set Java and Kotlin targets to 17
         run: |
