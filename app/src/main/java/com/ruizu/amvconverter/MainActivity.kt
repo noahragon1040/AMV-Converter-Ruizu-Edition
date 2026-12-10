@@ -608,7 +608,7 @@ class MainActivity : Activity() {
                     else ->
                         "scale=270:240:force_original_aspect_ratio=decrease," +
                         "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
-                        "pad=350:240:50:0:black,crop=300:240:0:0"
+                        "pad=350:240:45:0:black,crop=300:240:0:0"
                 }
 
                 val inputPath = preparedInput.absolutePath
