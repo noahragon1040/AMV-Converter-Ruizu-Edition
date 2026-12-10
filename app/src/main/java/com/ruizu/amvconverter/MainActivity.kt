@@ -19,13 +19,13 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.GradientDrawable
 import android.animation.ValueAnimator
+import android.media.MediaMetadataRetriever
 import android.view.View
 import android.view.Gravity
 import android.view.animation.LinearInterpolator
 import android.widget.*
 import android.text.TextUtils
 import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 
@@ -280,15 +280,15 @@ class MainActivity : Activity() {
         }
 
         if (conversionRunning) return
+
         conversionRunning = true
         convertButton.isEnabled = false
         progressBar.visibility = View.VISIBLE
         statusText.text = "PREPARING YOUR VIDEO..."
 
         Thread {
-            var inputFile: File? = null
             try {
-                inputFile = File(
+                val inputFile = File(
                     cacheDir, "amv_input_${System.currentTimeMillis()}"
                 )
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -301,14 +301,18 @@ class MainActivity : Activity() {
                     cacheDir, "amv_output_${System.currentTimeMillis()}.amv"
                 )
 
-                // Check whether the source video contains an audio stream.
-                val probeSession =
-                    FFprobeKit.getMediaInformation(inputFile.absolutePath)
-                val mediaInfo = probeSession.mediaInformation
-                    ?: throw Exception("Could not read video information.")
+                // Detect whether the selected video contains audio.
+                val retriever = MediaMetadataRetriever()
+                val hasAudio = try {
+                    retriever.setDataSource(inputFile.absolutePath)
+                    retriever.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO
+                    ) == "yes"
+                } finally {
+                    retriever.release()
+                }
 
-                val hasAudio = mediaInfo.audioStreams.isNotEmpty()
-
+                // Apply only the selected sizing mode.
                 val sizingMode = prefs.getString("sizing_mode", "fit")
                 val videoFilter = when (sizingMode) {
                     "fill" ->
@@ -333,7 +337,8 @@ class MainActivity : Activity() {
                     "-vf \"$videoFilter\" " +
                     "-r 15 -c:v amv -pix_fmt yuvj420p " +
                     "-c:a adpcm_ima_amv -ar 22050 -ac 1 " +
-                    "-block_size 1470 -f amv ${outputFile.absolutePath}"
+                    "-block_size 1470 " +
+                    "-f amv ${outputFile.absolutePath}"
                 } else {
                     "-y -i ${inputFile.absolutePath} " +
                     "-f lavfi -i anullsrc=channel_layout=mono:sample_rate=22050 " +
@@ -347,6 +352,7 @@ class MainActivity : Activity() {
 
                 FFmpegKit.executeAsync(command) { session ->
                     val success = ReturnCode.isSuccess(session.returnCode)
+
                     runOnUiThread {
                         progressBar.visibility = View.GONE
                         convertButton.isEnabled = true
@@ -361,7 +367,8 @@ class MainActivity : Activity() {
                             saveConvertedFile()
                         } else {
                             statusText.text = "CONVERSION FAILED"
-                            val error = session.failStackTrace ?: "Unknown FFmpeg error"
+                            val error = session.failStackTrace
+                                ?: "Unknown FFmpeg error"
                             Toast.makeText(
                                 this, error.take(250), Toast.LENGTH_LONG
                             ).show()
@@ -375,7 +382,8 @@ class MainActivity : Activity() {
                     conversionRunning = false
                     statusText.text = "COULD NOT PREPARE VIDEO"
                     Toast.makeText(
-                        this, e.message ?: "An error occurred.",
+                        this,
+                        e.message ?: "An error occurred.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -401,19 +409,23 @@ class MainActivity : Activity() {
 
         if (requestCode == pickVideoRequest && resultCode == RESULT_OK) {
             selectedUri = data?.data
-            selectedFile.text = selectedUri?.lastPathSegment ?: "Video selected"
+            selectedFile.text =
+                selectedUri?.lastPathSegment ?: "Video selected"
         }
 
         if (requestCode == saveVideoRequest) {
             val destination = data?.data
+
             if (resultCode == RESULT_OK && destination != null) {
                 val source = pendingOutput
+
                 if (source == null) {
                     statusText.text = "CONVERTED FILE NOT FOUND"
                     return
                 }
 
                 statusText.text = "SAVING AMV FILE..."
+
                 Thread {
                     try {
                         contentResolver.openOutputStream(destination)?.use { output ->
@@ -480,16 +492,19 @@ class ShineButton(
 
     fun setSelectedStyle(selected: Boolean) {
         selectedStyle = selected
+
         setTextColor(
             if (selected) Color.rgb(27, 29, 34)
             else Color.rgb(255, 226, 155)
         )
+
         setShadowLayer(
             if (selected) 2f else 5f,
             0f,
             1f,
             if (selected) Color.WHITE else Color.rgb(90, 55, 5)
         )
+
         invalidate()
     }
 
@@ -506,6 +521,7 @@ class ShineButton(
         bounds.set(1f, 1f, w - 1f, h - 1f)
 
         paint.style = Paint.Style.FILL
+
         paint.shader = if (selectedStyle) {
             LinearGradient(
                 0f, 0f, 0f, h,
@@ -534,9 +550,11 @@ class ShineButton(
         paint.shader = null
 
         val save = canvas.save()
+
         val clipPath = Path().apply {
             addRoundRect(bounds, radius, radius, Path.Direction.CW)
         }
+
         canvas.clipPath(clipPath)
 
         if (animateLight) {
@@ -561,6 +579,7 @@ class ShineButton(
             canvas.rotate(-12f, w / 2f, h / 2f)
             canvas.drawRect(-w, -h, w * 2f, h * 2f, paint)
             canvas.restore()
+
             paint.shader = null
         }
 
@@ -568,6 +587,7 @@ class ShineButton(
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = if (selectedStyle) 3.5f else 1.5f
+
         paint.color = if (selectedStyle) {
             Color.rgb(250, 252, 255)
         } else {
@@ -586,6 +606,7 @@ class ShineButton(
         )
 
         canvas.drawRoundRect(bounds, radius, radius, paint)
+
         paint.clearShadowLayer()
         paint.style = Paint.Style.FILL
 
