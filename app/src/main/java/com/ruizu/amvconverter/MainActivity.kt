@@ -1,35 +1,29 @@
- 
+
 package com.ruizu.amvconverter
 
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.LinearGradient
-import android.graphics.Shader
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.LayerDrawable
+import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.animation.ValueAnimator
+import android.media.MediaMetadataRetriever
 import android.view.View
 import android.view.Gravity
 import android.view.animation.LinearInterpolator
 import android.widget.*
 import android.text.TextUtils
 import android.provider.OpenableColumns
-import android.media.MediaMetadataRetriever
+import android.animation.ValueAnimator
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 import java.util.Locale
+import kotlin.math.*
 
 class MainActivity : Activity() {
 
@@ -71,22 +65,14 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 8, 10)
         window.navigationBarColor = Color.rgb(8, 8, 10)
 
-        val backgroundBitmap = BitmapFactory.decodeResource(
-            resources, R.drawable.amv_sunlight_bg
-        )
+        val rootFrame = FrameLayout(this)
 
-        val photoLayer = BitmapDrawable(
-            resources, backgroundBitmap
-        ).apply {
-            gravity = Gravity.FILL
-        }
-
-        val darkOverlay = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.argb(148, 3, 5, 10),
-                Color.argb(168, 9, 8, 8),
-                Color.argb(178, 5, 6, 9)
+        val animatedBackground = SunsetBackgroundView(this)
+        rootFrame.addView(
+            animatedBackground,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
 
@@ -94,9 +80,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(84), dp(20), dp(28))
-            background = LayerDrawable(
-                arrayOf(photoLayer, darkOverlay)
-            )
         }
 
         val title = TextView(this).apply {
@@ -108,7 +91,6 @@ class MainActivity : Activity() {
                 0, 3,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-
             titleText.setSpan(
                 android.text.style.ForegroundColorSpan(lightGold),
                 4, titleText.length,
@@ -119,24 +101,22 @@ class MainActivity : Activity() {
             textSize = 29f
             gravity = Gravity.CENTER
             setTypeface(
-                Typeface.create("sans-serif", Typeface.BOLD)
+                Typeface.create("serif", Typeface.BOLD)
             )
-            letterSpacing = 0.035f
+            letterSpacing = 0.025f
             setShadowLayer(8f, 0f, 2f, Color.BLACK)
         }
-
         root.addView(title, matchWidth())
 
         val subtitle = TextView(this).apply {
             text = "R U I Z U   E D I T I O N"
             textSize = 13f
             gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(Typeface.create("serif", Typeface.BOLD))
             setTextColor(gold)
             setPadding(0, dp(7), 0, dp(22))
             setShadowLayer(6f, 0f, 1f, Color.BLACK)
         }
-
         root.addView(subtitle, matchWidth())
 
         val chooseButton = ShineButton(
@@ -145,7 +125,6 @@ class MainActivity : Activity() {
             textSize = 17f
             setOnClickListener { chooseVideo() }
         }
-
         root.addView(chooseButton, buttonParams(60))
 
         selectedFile = TextView(this).apply {
@@ -155,9 +134,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(25, 27, 31))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
-            setTypeface(
-                Typeface.create("sans-serif", Typeface.BOLD)
-            )
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setPadding(dp(10), dp(13), dp(10), dp(13))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -172,7 +149,6 @@ class MainActivity : Activity() {
             }
             elevation = dp(3).toFloat()
         }
-
         root.addView(selectedFile, matchWidth().apply {
             setMargins(dp(2), dp(10), dp(2), dp(5))
         })
@@ -181,13 +157,12 @@ class MainActivity : Activity() {
             text = "—  VIDEO SIZING  —"
             textSize = 17f
             gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(gold)
             letterSpacing = 0.12f
             setShadowLayer(6f, 0f, 1f, Color.BLACK)
             setPadding(0, dp(8), 0, dp(13))
         }
-
         root.addView(sizingTitle, matchWidth())
 
         val modeRow = LinearLayout(this).apply {
@@ -198,28 +173,20 @@ class MainActivity : Activity() {
         fitButton = ShineButton(
             this, "FIT\nENTIRE\nVIDEO", gold, true, true, true
         )
-
         fillButton = ShineButton(
             this, "FILL\nSCREEN", gold, false, true, true
         )
-
         stretchButton = ShineButton(
             this, "STRETCH\nTO SCREEN", gold, false, true, true
         )
 
-        val modeButtons: List<Pair<ShineButton, String>> = listOf(
+        val modes = listOf(
             fitButton to "fit",
             fillButton to "fill",
             stretchButton to "stretch"
         )
 
-        modeButtons.forEach { (button, mode) ->
-            val params = LinearLayout.LayoutParams(
-                0, dp(100), 1f
-            ).apply {
-                setMargins(dp(3), 0, dp(3), 0)
-            }
-
+        modes.forEach { (button, mode) ->
             button.textSize = 12f
             button.setOnClickListener {
                 if (!conversionInProgress) {
@@ -230,7 +197,14 @@ class MainActivity : Activity() {
                 }
             }
 
-            modeRow.addView(button, params)
+            modeRow.addView(
+                button,
+                LinearLayout.LayoutParams(
+                    0, dp(100), 1f
+                ).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+            )
         }
 
         root.addView(modeRow, matchWidth())
@@ -248,7 +222,6 @@ class MainActivity : Activity() {
             setShadowLayer(5f, 0f, 1f, Color.BLACK)
             setPadding(0, dp(20), 0, dp(20))
         }
-
         root.addView(details, matchWidth())
 
         progressBar = ProgressBar(
@@ -274,32 +247,38 @@ class MainActivity : Activity() {
             text = "READY TO CONVERT"
             textSize = 13f
             gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(lightGold)
             letterSpacing = 0.07f
             setShadowLayer(5f, 0f, 1f, Color.BLACK)
             setPadding(0, dp(12), 0, dp(15))
         }
-
         root.addView(statusText, matchWidth())
 
         convertButton = ShineButton(
             this, "⟳   CONVERT TO AMV", gold, false, true
         ).apply {
             textSize = 19f
-            setTypeface(null, Typeface.BOLD)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setOnClickListener { startConversion() }
         }
-
         root.addView(convertButton, buttonParams(76))
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.rgb(5, 6, 8))
             isFillViewport = true
+            setBackgroundColor(Color.TRANSPARENT)
             addView(root)
         }
 
-        setContentView(scroll)
+        rootFrame.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(rootFrame)
     }
 
     private fun matchWidth(): LinearLayout.LayoutParams =
@@ -308,7 +287,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
-    private fun buttonParams(height: Int): LinearLayout.LayoutParams =
+    private fun buttonParams(height: Int) =
         LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(height)
@@ -364,20 +343,18 @@ class MainActivity : Activity() {
         return "$safeName.amv"
     }
 
-    private fun quotePath(path: String): String {
-        return "\"" +
-            path.replace("\\", "\\\\").replace("\"", "\\\"") +
-            "\""
-    }
+    private fun quotePath(path: String): String =
+        "\"" + path.replace("\\", "\\\\")
+            .replace("\"", "\\\"") + "\""
 
     private fun showConversionError(details: String) {
-        val cleanDetails = details.ifBlank {
-            "FFmpeg did not provide additional error information."
-        }.takeLast(5000)
-
         AlertDialog.Builder(this)
             .setTitle("AMV CONVERSION FAILED")
-            .setMessage(cleanDetails)
+            .setMessage(
+                details.ifBlank {
+                    "FFmpeg did not provide additional error information."
+                }.takeLast(5000)
+            )
             .setPositiveButton("OK", null)
             .show()
     }
@@ -406,6 +383,7 @@ class MainActivity : Activity() {
         val sourceName = selectedDisplayName
         val sizingMode =
             prefs.getString("sizing_mode", "fit") ?: "fit"
+
         pendingOutputName = makeOutputName(sourceName)
 
         Thread {
@@ -419,7 +397,7 @@ class MainActivity : Activity() {
                 )
 
                 contentResolver.openInputStream(uri)?.use { input ->
-                    inputFile!!.outputStream().use { output ->
+                    inputFile.outputStream().use { output ->
                         input.copyTo(output)
                     }
                 } ?: throw Exception(
@@ -430,7 +408,7 @@ class MainActivity : Activity() {
                 val retriever = MediaMetadataRetriever()
 
                 try {
-                    retriever.setDataSource(inputFile!!.absolutePath)
+                    retriever.setDataSource(inputFile.absolutePath)
                     durationMs = retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_DURATION
                     )?.toLongOrNull() ?: 0L
@@ -450,153 +428,122 @@ class MainActivity : Activity() {
 
                 val baseVideoFilter = when (sizingMode) {
                     "fill" ->
-                        "scale=$outputWidth:$outputHeight:" +
-                        "force_original_aspect_ratio=increase," +
-                        "crop=$outputWidth:$outputHeight"
+                        "scale=300:240:force_original_aspect_ratio=increase," +
+                        "crop=300:240"
 
                     "stretch" ->
-                        "scale=$outputWidth:$outputHeight"
+                        "scale=300:240"
 
                     else ->
-                        "scale=$outputWidth:$outputHeight:" +
-                        "force_original_aspect_ratio=decrease," +
-                        "pad=$outputWidth:$outputHeight:" +
-                        "(ow-iw)/2:(oh-ih)/2:black"
+                        "scale=300:240:force_original_aspect_ratio=decrease," +
+                        "pad=300:240:(ow-iw)/2:(oh-ih)/2:black"
                 }
 
-                // Preserve the existing 30-pixel rightward adjustment.
                 val videoFilter =
-                    "$baseVideoFilter," +
-                    "pad=330:240:30:0:black," +
+                    "$baseVideoFilter,pad=330:240:30:0:black," +
                     "crop=300:240:0:0"
 
                 val command =
-                    "-y -i ${quotePath(inputFile!!.absolutePath)} " +
+                    "-y -i ${quotePath(inputFile.absolutePath)} " +
                     "-map 0:v:0 -map 0:a:0 " +
                     "-vf \"$videoFilter\" " +
-                    "-r 15 " +
-                    "-c:v amv " +
-                    "-pix_fmt yuvj420p " +
-                    "-c:a adpcm_ima_amv " +
-                    "-ar 22050 -ac 1 " +
+                    "-r 15 -c:v amv -pix_fmt yuvj420p " +
+                    "-c:a adpcm_ima_amv -ar 22050 -ac 1 " +
                     "-block_size 1470 " +
-                    "-f amv ${quotePath(outputFile!!.absolutePath)}"
+                    "-f amv ${quotePath(outputFile.absolutePath)}"
+
+                val finalInputFile = inputFile
+                val finalOutputFile = outputFile
+
 
                 runOnUiThread {
-                    if (!activityDestroyed) {
-                        if (durationMs <= 0L) {
-                            progressBar.isIndeterminate = true
-                            statusText.text = "CONVERTING VIDEO..."
-                        } else {
-                            progressBar.isIndeterminate = false
-                            statusText.text = "CONVERTING VIDEO... 0%"
-                        }
+                    if (!activityDestroyed && !isFinishing) {
+                        statusText.text = "CONVERTING VIDEO..."
+                        progressBar.isIndeterminate = durationMs <= 0L
                     }
                 }
 
-                val finalInputFile = inputFile!!
-                val finalOutputFile = outputFile!!
+                if (activityDestroyed || isFinishing) {
+                    finalInputFile.delete()
+                    finalOutputFile.delete()
+                    throw Exception("Activity was closed.")
+                }
 
-                runOnUiThread {
-                    if (activityDestroyed || isFinishing) {
-                        conversionInProgress = false
-                        finalInputFile.delete()
-                        return@runOnUiThread
-                    }
+                // Start FFmpeg on the background thread.
+                FFmpegKit.executeAsync(
+                    command,
+                    { session ->
+                        val success =
+                            ReturnCode.isSuccess(session.returnCode)
 
-                    FFmpegKit.executeAsync(
-                        command,
-                        { session ->
-                            val success =
-                                ReturnCode.isSuccess(session.returnCode)
+                        val outputText = session.output ?: ""
+                        val errorDetails =
+                            "FFmpeg return code: ${session.returnCode}\n\n$outputText"
 
-                            val outputText = session.output ?: ""
-
-                            val errorDetails = buildString {
-                                append("FFmpeg return code: ")
-                                append(session.returnCode)
-                                append("\n\n")
-                                append(outputText)
-
-                                if (
-                                    outputText.contains(
-                                        "matches no streams",
-                                        ignoreCase = true
-                                    ) ||
-                                    outputText.contains(
-                                        "does not contain any stream",
-                                        ignoreCase = true
-                                    )
-                                ) {
-                                    append(
-                                        "\n\nThe selected video may not " +
-                                        "contain a usable audio track."
-                                    )
-                                }
+                        runOnUiThread {
+                            if (activityDestroyed || isFinishing) {
+                                finalInputFile.delete()
+                                finalOutputFile.delete()
+                                return@runOnUiThread
                             }
 
-                            runOnUiThread {
-                                if (activityDestroyed || isFinishing) {
-                                    return@runOnUiThread
-                                }
+                            progressBar.isIndeterminate = false
+                            progressBar.visibility = View.GONE
+                            convertButton.isEnabled = true
+                            conversionInProgress = false
 
-                                progressBar.isIndeterminate = false
-                                progressBar.visibility = View.GONE
-                                convertButton.isEnabled = true
-                                conversionInProgress = false
-
-                                if (
-                                    success &&
-                                    finalOutputFile.exists() &&
-                                    finalOutputFile.length() > 0
-                                ) {
-                                    progressBar.progress = 100
-                                    pendingOutput = finalOutputFile
-                                    statusText.text =
-                                        "CONVERSION COMPLETE — CHOOSE SAVE LOCATION"
-                                    saveConvertedFile()
-                                } else {
-                                    finalOutputFile.delete()
-                                    statusText.text = "CONVERSION FAILED"
-                                    showConversionError(errorDetails)
-                                }
+                            if (
+                                success &&
+                                finalOutputFile.exists() &&
+                                finalOutputFile.length() > 0
+                            ) {
+                                progressBar.progress = 100
+                                pendingOutput = finalOutputFile
+                                statusText.text =
+                                    "CONVERSION COMPLETE — CHOOSE SAVE LOCATION"
+                                saveConvertedFile()
+                            } else {
+                                finalOutputFile.delete()
+                                statusText.text = "CONVERSION FAILED"
+                                showConversionError(errorDetails)
                             }
 
                             finalInputFile.delete()
-                        },
-                        null,
-                        { statistics ->
-                            if (durationMs > 0L) {
-                                val processedMs = statistics.time
-                                val percent = (
-                                    processedMs.toDouble() /
-                                    durationMs.toDouble() * 100.0
-                                ).toInt().coerceIn(0, 99)
+                        }
+                    },
+                    null,
+                    { statistics ->
+                        if (durationMs > 0L) {
+                            val processedMs = statistics.time
+                            val percent = (
+                                processedMs.toDouble() /
+                                durationMs.toDouble() * 100.0
+                            ).toInt().coerceIn(0, 99)
 
-                                val seconds = processedMs / 1000L
-                                val minutes = seconds / 60L
-                                val remainingSeconds = seconds % 60L
+                            val seconds = processedMs / 1000L
+                            val minutes = seconds / 60L
+                            val remainingSeconds = seconds % 60L
 
-                                runOnUiThread {
-                                    if (
-                                        !activityDestroyed &&
-                                        !isFinishing &&
-                                        conversionInProgress
-                                    ) {
-                                        progressBar.progress = percent
-                                        statusText.text = String.format(
-                                            Locale.US,
-                                            "CONVERTING VIDEO... %d%%  •  %02d:%02d PROCESSED",
-                                            percent,
-                                            minutes,
-                                            remainingSeconds
-                                        )
-                                    }
+                            runOnUiThread {
+                                if (
+                                    !activityDestroyed &&
+                                    !isFinishing &&
+                                    conversionInProgress
+                                ) {
+                                    progressBar.progress = percent
+                                    statusText.text = String.format(
+                                        Locale.US,
+                                        "CONVERTING VIDEO... %d%%  •  %02d:%02d PROCESSED",
+                                        percent,
+                                        minutes,
+                                        remainingSeconds
+                                    )
                                 }
                             }
                         }
-                    )
-                }
+                    }
+                )
+
             } catch (e: Throwable) {
                 inputFile?.delete()
                 outputFile?.delete()
@@ -640,7 +587,6 @@ class MainActivity : Activity() {
             resultCode == Activity.RESULT_OK
         ) {
             val uri = data?.data ?: return
-
             selectedUri = uri
             selectedDisplayName = getDisplayName(uri)
             selectedFile.text = selectedDisplayName
@@ -671,6 +617,7 @@ class MainActivity : Activity() {
                             "Your AMV video has been saved.",
                             Toast.LENGTH_LONG
                         ).show()
+
                     } catch (e: Exception) {
                         statusText.text = "SAVE FAILED"
                         showConversionError(
@@ -692,8 +639,288 @@ class MainActivity : Activity() {
 }
 
 /*
- * Custom gold button used throughout the interface.
- * Sizing buttons use a dark appearance when not selected.
+ * Animated sunset background.
+ * The original image supplies the scenery.
+ * Drawing effects add drifting clouds, sunlight,
+ * ocean movement, and one central reflection.
+ */
+class SunsetBackgroundView(
+    context: android.content.Context
+) : View(context) {
+
+    private val bitmap = BitmapFactory.decodeResource(
+        resources,
+        R.drawable.amv_sunlight_bg
+    )
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var phase = 0f
+    private var lastTime = System.currentTimeMillis()
+
+    private val animation = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            val delta = (now - lastTime).coerceAtMost(100L)
+            lastTime = now
+
+            phase += delta / 1000f
+            invalidate()
+            handler.postDelayed(this, 40L)
+        }
+    }
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        lastTime = System.currentTimeMillis()
+        handler.removeCallbacks(animation)
+        handler.post(animation)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(animation)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        val w = width.toFloat()
+        val h = height.toFloat()
+
+        if (w <= 0f || h <= 0f) return
+
+        // Draw the original sunset photograph.
+        bitmap?.let {
+            val scale = max(
+                w / it.width,
+                h / it.height
+            )
+
+            val drawWidth = it.width * scale
+            val drawHeight = it.height * scale
+
+            val left = (w - drawWidth) / 2f
+            val top = (h - drawHeight) / 2f
+
+            val destination = RectF(
+                left, top,
+                left + drawWidth,
+                top + drawHeight
+            )
+
+            canvas.drawBitmap(it, null, destination, paint)
+        } ?: canvas.drawColor(Color.BLACK)
+
+        // Dark cinematic overlay for readable controls.
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.argb(115, 0, 0, 0),
+                Color.argb(125, 0, 0, 0),
+                Color.argb(165, 0, 0, 0)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+
+        // Cover the old second horizon sun.
+        val horizon = h * 0.49f
+
+        paint.shader = LinearGradient(
+            0f, horizon - h * 0.035f,
+            0f, horizon + h * 0.055f,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb(180, 8, 6, 4),
+                Color.argb(220, 5, 5, 6),
+                Color.argb(80, 5, 5, 6)
+            ),
+            floatArrayOf(0f, 0.35f, 0.7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(
+            0f, horizon - h * 0.04f,
+            w, horizon + h * 0.07f,
+            paint
+        )
+        paint.shader = null
+
+        drawCloudMotion(canvas, w, h)
+        drawSunGlow(canvas, w, h)
+        drawOceanReflection(canvas, w, h, horizon)
+    }
+
+    private fun drawCloudMotion(
+        canvas: Canvas,
+        w: Float,
+        h: Float
+    ) {
+        val positions = listOf(
+            0.12f to 0.18f,
+            0.36f to 0.27f,
+            0.70f to 0.22f,
+            0.88f to 0.34f
+        )
+
+        positions.forEachIndexed { index, pair ->
+            val speed = 0.004f + index * 0.0015f
+            val drift = (phase * speed * w) % (w * 0.22f)
+            val x = (pair.first * w + drift) % (w + 100f)
+            val y = pair.second * h
+
+            paint.shader = RadialGradient(
+                x, y,
+                w * 0.16f,
+                intArrayOf(
+                    Color.argb(28, 255, 180, 65),
+                    Color.argb(12, 255, 155, 45),
+                    Color.TRANSPARENT
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(x, y, w * 0.16f, paint)
+        }
+
+        paint.shader = null
+    }
+
+    private fun drawSunGlow(
+        canvas: Canvas,
+        w: Float,
+        h: Float
+    ) {
+        // The original sky sun remains the only sun.
+        // A gentle animated glow is drawn over it.
+        val sunX = w * 0.76f
+        val sunY = h * 0.13f
+        val pulse = 0.94f + 0.06f * sin(phase * 1.2f)
+        val radius = w * 0.29f * pulse
+
+        paint.shader = RadialGradient(
+            sunX, sunY,
+            radius,
+            intArrayOf(
+                Color.argb(42, 255, 245, 180),
+                Color.argb(25, 255, 185, 65),
+                Color.TRANSPARENT
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        canvas.drawCircle(sunX, sunY, radius, paint)
+        paint.shader = null
+
+        // Slow, subtle rotating sun rays.
+        paint.strokeWidth = 2f
+        paint.color = Color.argb(28, 255, 220, 135)
+
+        for (i in 0 until 12) {
+            val angle =
+                i * PI / 6.0 + sin(phase * 0.35f) * 0.025
+
+            val inner = w * 0.11f
+            val outer = w * 0.38f
+
+            canvas.drawLine(
+                sunX + cos(angle).toFloat() * inner,
+                sunY + sin(angle).toFloat() * inner,
+                sunX + cos(angle).toFloat() * outer,
+                sunY + sin(angle).toFloat() * outer,
+                paint
+            )
+        }
+    }
+
+    private fun drawOceanReflection(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        horizon: Float
+    ) {
+        val centerX = w * 0.50f
+
+        // One central reflection only.
+        val shimmer = 0.85f +
+            0.15f * sin(phase * 2.2f)
+
+        paint.shader = LinearGradient(
+            centerX, horizon,
+            centerX, h,
+            intArrayOf(
+                Color.argb(130, 255, 225, 130),
+                Color.argb(65, 255, 180, 55),
+                Color.argb(18, 255, 150, 35),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.22f, 0.65f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        canvas.drawRect(
+            centerX - w * 0.065f,
+            horizon,
+            centerX + w * 0.065f,
+            h,
+            paint
+        )
+        paint.shader = null
+
+        // Moving horizontal wave highlights.
+        for (i in 0 until 34) {
+            val progress = i / 34f
+            val y = horizon + progress * (h - horizon)
+            val spread = w * (0.025f + progress * 0.35f)
+
+            val wave = sin(
+                phase * 2.1f + i * 0.75f
+            )
+
+            val lineWidth = spread *
+                (0.35f + abs(wave) * 0.65f)
+
+            val alpha = (
+                (65f * shimmer) *
+                (1f - progress * 0.45f)
+            ).toInt().coerceIn(0, 75)
+
+            wavePaint.color = Color.argb(
+                alpha,
+                255,
+                202,
+                105
+            )
+
+            wavePaint.strokeWidth =
+                1f + progress * 2f
+
+            val offset = wave * w * 0.018f
+            val x1 = centerX - lineWidth + offset
+            val x2 = centerX + lineWidth + offset
+
+            canvas.drawLine(
+                x1, y, x2, y + sin(phase + i) * 2f,
+                wavePaint
+            )
+        }
+    }
+}
+
+/*
+ * Gold buttons and dark unselected sizing buttons.
  */
 class ShineButton(
     context: android.content.Context,
@@ -704,28 +931,28 @@ class ShineButton(
     private val isSizingMode: Boolean = false
 ) : TextView(context) {
 
-    private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shinePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG)
+
     private val rect = RectF()
     private var shinePosition = -1f
-    private var selectedStyle = selected
 
-    private val shineAnimator = ValueAnimator.ofFloat(-1f, 1.5f).apply {
-        duration = 2600L
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
+    private val shineAnimator =
+        ValueAnimator.ofFloat(-1f, 1.5f).apply {
+            duration = 2600L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
 
-        addUpdateListener {
-            shinePosition = it.animatedValue as Float
-            invalidate()
+            addUpdateListener {
+                shinePosition = it.animatedValue as Float
+                invalidate()
+            }
         }
-    }
 
     init {
         text = label
         gravity = Gravity.CENTER
-        setTypeface(
-            Typeface.create("sans-serif", Typeface.BOLD)
-        )
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         setPadding(8, 8, 8, 8)
         isAllCaps = false
         elevation = dpValue(4).toFloat()
@@ -736,8 +963,6 @@ class ShineButton(
         (value * resources.displayMetrics.density).toInt()
 
     fun setSelectedStyle(selected: Boolean) {
-        selectedStyle = selected
-
         val useGoldStyle = !isSizingMode || selected
 
         val top = if (useGoldStyle) {
@@ -788,10 +1013,7 @@ class ShineButton(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-
-        if (!shineAnimator.isStarted) {
-            shineAnimator.start()
-        }
+        if (!shineAnimator.isStarted) shineAnimator.start()
     }
 
     override fun onDetachedFromWindow() {
@@ -805,7 +1027,11 @@ class ShineButton(
         if (!isEnabled || !shineAnimator.isStarted) return
 
         val save = canvas.save()
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        rect.set(
+            0f, 0f,
+            width.toFloat(),
+            height.toFloat()
+        )
 
         val shineWidth = width * 0.22f
         val center = shinePosition * width
@@ -824,7 +1050,6 @@ class ShineButton(
         )
 
         canvas.clipRect(rect)
-
         canvas.drawRoundRect(
             rect,
             dpValue(14).toFloat(),
