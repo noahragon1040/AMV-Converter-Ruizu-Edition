@@ -563,8 +563,67 @@ class MainActivity : Activity() {
                     { session ->
                         val success = ReturnCode.isSuccess(session.returnCode)
 
+
                         runOnUiThread {
                             inputFile.delete()
+                            currentInput = null
+                            progressBar.isIndeterminate = true
+
+                            if (success && outputFile.exists() &&
+                                outputFile.length() > 0
+                            ) {
+                                pendingOutput = outputFile
+                                updateQueueItem(currentIndex, 100, "READY TO SAVE")
+                                statusText.text =
+                                    "VIDEO ${currentIndex + 1} COMPLETE — SAVE IT"
+                                waitingForSave = true
+                                saveConvertedFile(item.name)
+                            } else {
+                                outputFile.delete()
+                                updateQueueItem(currentIndex, 0, "FAILED")
+                                val error = session.failStackTrace
+                                    ?: "Unknown FFmpeg error"
+                                Toast.makeText(
+                                    this, error.take(250), Toast.LENGTH_LONG
+                                ).show()
+                                currentIndex++
+                                processNextVideo()
+                            }
+                        }
+                    },
+                    null,
+                    { statistics: Statistics ->
+                        if (duration > 0L) {
+                            val percent = (
+                                statistics.time.toDouble() /
+                                duration.toDouble() * 100.0
+                            ).toInt().coerceIn(0, 99)
+
+                            runOnUiThread {
+                                updateQueueItem(
+                                    currentIndex, percent, "CONVERTING"
+                                )
+                            }
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                inputFile?.delete()
+                runOnUiThread {
+                    currentInput = null
+                    updateQueueItem(currentIndex, 0, "FAILED")
+                    Toast.makeText(
+                        this,
+                        e.message ?: "Could not prepare video.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    currentIndex++
+                    processNextVideo()
+                }
+            }
+        }.start()
+    }
+    
 
 
     private fun saveConvertedFile(originalName: String) {
