@@ -21,6 +21,7 @@ import android.graphics.drawable.GradientDrawable
 import android.animation.ValueAnimator
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.view.View
 import android.view.Gravity
 import android.view.animation.LinearInterpolator
@@ -30,14 +31,11 @@ import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import com.arthenica.ffmpegkit.Statistics
 import java.io.File
-import java.util.Locale
 
 class MainActivity : Activity() {
 
     private val pickVideoRequest = 1001
-    private val saveVideoRequest = 1002
-    private val outputWidth = 300
-    private val outputHeight = 240
+    private val saveFolderRequest = 1003
 
     private val prefs by lazy {
         getSharedPreferences("amv_settings", MODE_PRIVATE)
@@ -48,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var convertButton: ShineButton
     private lateinit var chooseButton: ShineButton
+    private lateinit var saveLocationButton: ShineButton
+    private lateinit var saveLocationText: TextView
     private lateinit var fitButton: ShineButton
     private lateinit var fillButton: ShineButton
     private lateinit var stretchButton: ShineButton
@@ -67,10 +67,8 @@ class MainActivity : Activity() {
     private val videoQueue = ArrayList<QueueItem>()
     private var currentIndex = 0
     private var queueRunning = false
-    private var waitingForSave = false
-    private var pendingOutput: File? = null
     private var currentInput: File? = null
-    private var selectedUri: Uri? = null
+    private var saveTreeUri: Uri? = null
 
     private val gold = Color.rgb(218, 178, 85)
     private val lightGold = Color.rgb(255, 226, 155)
@@ -116,7 +114,8 @@ class MainActivity : Activity() {
             )
             titleText.setSpan(
                 android.text.style.ForegroundColorSpan(lightGold),
-                4, titleText.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                4, titleText.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             text = titleText
             textSize = 29f
@@ -145,6 +144,30 @@ class MainActivity : Activity() {
             setOnClickListener { chooseVideos() }
         }
         root.addView(chooseButton, buttonParams(60))
+
+        saveLocationButton = ShineButton(
+            this, "▣   SAVE LOCATION", gold, false, true
+        ).apply {
+            textSize = 16f
+            setOnClickListener { chooseSaveLocation() }
+        }
+        root.addView(saveLocationButton, buttonParams(54))
+
+        saveLocationText = TextView(this).apply {
+            text = "No save folder selected"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(lightGold)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(dp(5), dp(3), dp(5), dp(8))
+        }
+        root.addView(saveLocationText, matchWidth())
+
+        saveTreeUri = prefs.getString("save_tree_uri", null)?.let {
+            Uri.parse(it)
+        }
+        updateSaveLocationLabel()
 
         selectedFile = TextView(this).apply {
             text = "No videos selected"
@@ -189,9 +212,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
-        fitButton = ShineButton(this, "FIT\nENTIRE\nVIDEO", gold, true, true)
-        fillButton = ShineButton(this, "FILL\nSCREEN", gold, false, true)
-        stretchButton = ShineButton(this, "STRETCH\nTO SCREEN", gold, false, true)
+        fitButton = ShineButton(
+            this, "FIT\nENTIRE\nVIDEO", gold, true, true
+        )
+        fillButton = ShineButton(
+            this, "FILL\nSCREEN", gold, false, true
+        )
+        stretchButton = ShineButton(
+            this, "STRETCH\nTO SCREEN", gold, false, true
+        )
 
         listOf(
             fitButton to "fit",
@@ -211,7 +240,9 @@ class MainActivity : Activity() {
         }
         root.addView(modeRow, matchWidth())
 
-        updateModeButtons(prefs.getString("sizing_mode", "fit") ?: "fit")
+        updateModeButtons(
+            prefs.getString("sizing_mode", "fit") ?: "fit"
+        )
 
         val details = TextView(this).apply {
             text = "300 × 240    •    15 FPS    •    22,050 Hz MONO"
@@ -302,6 +333,28 @@ class MainActivity : Activity() {
         stretchButton.setSelectedStyle(mode == "stretch")
     }
 
+    private fun chooseSaveLocation() {
+        if (queueRunning) return
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        startActivityForResult(intent, saveFolderRequest)
+    }
+
+    private fun updateSaveLocationLabel() {
+        val folder = saveTreeUri
+        saveLocationText.text = if (folder == null) {
+            "No save folder selected — tap SAVE LOCATION"
+        } else {
+            val name = try {
+                DocumentsContract.getTreeDocumentId(folder)
+                    .substringAfterLast("/")
+                    .ifBlank { "Selected folder" }
+            } catch (_: Exception) {
+                "Selected folder"
+            }
+            "Saving to: $name"
+        }
+    }
+
     private fun chooseVideos() {
         if (queueRunning) return
 
@@ -343,7 +396,7 @@ class MainActivity : Activity() {
 
         videoQueue.clear()
         videoQueue.addAll(newItems)
-        selectedUri = newItems.first().uri
+
         selectedFile.text = if (newItems.size == 1) {
             newItems.first().name
         } else {
@@ -430,8 +483,10 @@ class MainActivity : Activity() {
         }
     }
 
+
     private fun updateQueueItem(index: Int, progress: Int, state: String) {
         if (index !in videoQueue.indices) return
+
         val item = videoQueue[index]
         item.progress = progress.coerceIn(0, 100)
         item.status = state
@@ -451,10 +506,20 @@ class MainActivity : Activity() {
             return
         }
 
+        if (saveTreeUri == null) {
+            Toast.makeText(
+                this, "Choose a save location before converting.",
+                Toast.LENGTH_LONG
+            ).show()
+            chooseSaveLocation()
+            return
+        }
+
         queueRunning = true
-        waitingForSave = false
         currentIndex = 0
+
         chooseButton.isEnabled = false
+        saveLocationButton.isEnabled = false
         convertButton.isEnabled = false
         fitButton.isEnabled = false
         fillButton.isEnabled = false
@@ -465,6 +530,7 @@ class MainActivity : Activity() {
             it.progress = 0
             it.status = "WAITING"
         }
+
         buildQueueRows()
         processNextVideo()
     }
@@ -475,32 +541,44 @@ class MainActivity : Activity() {
             return
         }
 
-        val item = videoQueue[currentIndex]
-        updateQueueItem(currentIndex, 0, "PREPARING")
-        statusText.text = "PREPARING VIDEO ${currentIndex + 1} OF ${videoQueue.size}"
+        val itemIndex = currentIndex
+        val item = videoQueue[itemIndex]
+
+        updateQueueItem(itemIndex, 0, "PREPARING")
+        statusText.text =
+            "PREPARING VIDEO ${itemIndex + 1} OF ${videoQueue.size}"
 
         Thread {
             var inputFile: File? = null
+
             try {
                 inputFile = File(
-                    cacheDir, "amv_input_${System.currentTimeMillis()}_$currentIndex"
+                    cacheDir,
+                    "amv_input_${System.currentTimeMillis()}_$itemIndex"
                 )
+
                 contentResolver.openInputStream(item.uri)?.use { input ->
                     inputFile.outputStream().use { output ->
                         input.copyTo(output)
                     }
                 } ?: throw Exception("Could not read ${item.name}")
 
-                currentInput = inputFile
+                val preparedInput = inputFile
+                    ?: throw Exception("Could not prepare input video.")
+
+                currentInput = preparedInput
 
                 val retriever = MediaMetadataRetriever()
                 val hasAudio: Boolean
                 val duration: Long
+
                 try {
-                    retriever.setDataSource(inputFile.absolutePath)
+                    retriever.setDataSource(preparedInput.absolutePath)
+
                     hasAudio = retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO
                     ) == "yes"
+
                     duration = retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_DURATION
                     )?.toLongOrNull() ?: 0L
@@ -512,25 +590,28 @@ class MainActivity : Activity() {
 
                 val outputFile = File(
                     cacheDir,
-                    "amv_output_${System.currentTimeMillis()}_$currentIndex.amv"
+                    "amv_output_${System.currentTimeMillis()}_$itemIndex.amv"
                 )
 
                 val sizingMode = prefs.getString("sizing_mode", "fit")
+
                 val videoFilter = when (sizingMode) {
                     "fill" ->
                         "scale=300:240:force_original_aspect_ratio=increase," +
                         "crop=300:240," +
                         "pad=330:240:30:0:black,crop=300:240:0:0"
+
                     "stretch" ->
                         "scale=300:240," +
                         "pad=330:240:30:0:black,crop=300:240:0:0"
+
                     else ->
                         "scale=270:240:force_original_aspect_ratio=decrease," +
                         "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
-                        "pad=330:240:30:0:black,crop=300:240:0:0"
+                        "pad=350:240:50:0:black,crop=300:240:0:0"
                 }
 
-                val inputPath = inputFile.absolutePath
+                val inputPath = preparedInput.absolutePath
                 val outputPath = outputFile.absolutePath
 
                 val command = if (hasAudio) {
@@ -553,8 +634,9 @@ class MainActivity : Activity() {
                 }
 
                 runOnUiThread {
-                    updateQueueItem(currentIndex, 0, "CONVERTING")
-                    statusText.text = "CONVERTING ${currentIndex + 1} OF ${videoQueue.size}"
+                    updateQueueItem(itemIndex, 0, "CONVERTING")
+                    statusText.text =
+                        "CONVERTING ${itemIndex + 1} OF ${videoQueue.size}"
                     progressBar.isIndeterminate = false
                 }
 
@@ -563,30 +645,29 @@ class MainActivity : Activity() {
                     { session ->
                         val success = ReturnCode.isSuccess(session.returnCode)
 
-
                         runOnUiThread {
-                            inputFile.delete()
+                            preparedInput.delete()
                             currentInput = null
                             progressBar.isIndeterminate = true
 
                             if (success && outputFile.exists() &&
                                 outputFile.length() > 0
                             ) {
-                                pendingOutput = outputFile
-                                updateQueueItem(currentIndex, 100, "READY TO SAVE")
-                                statusText.text =
-                                    "VIDEO ${currentIndex + 1} COMPLETE — SAVE IT"
-                                waitingForSave = true
-                                saveConvertedFile(item.name)
+                                saveOutputToFolder(
+                                    item.name, outputFile, itemIndex
+                                )
                             } else {
                                 outputFile.delete()
-                                updateQueueItem(currentIndex, 0, "FAILED")
+                                updateQueueItem(itemIndex, 0, "FAILED")
+
                                 val error = session.failStackTrace
                                     ?: "Unknown FFmpeg error"
+
                                 Toast.makeText(
                                     this, error.take(250), Toast.LENGTH_LONG
                                 ).show()
-                                currentIndex++
+
+                                currentIndex = itemIndex + 1
                                 processNextVideo()
                             }
                         }
@@ -601,7 +682,7 @@ class MainActivity : Activity() {
 
                             runOnUiThread {
                                 updateQueueItem(
-                                    currentIndex, percent, "CONVERTING"
+                                    itemIndex, percent, "CONVERTING"
                                 )
                             }
                         }
@@ -609,50 +690,108 @@ class MainActivity : Activity() {
                 )
             } catch (e: Exception) {
                 inputFile?.delete()
+
                 runOnUiThread {
                     currentInput = null
-                    updateQueueItem(currentIndex, 0, "FAILED")
+                    updateQueueItem(itemIndex, 0, "FAILED")
+
                     Toast.makeText(
                         this,
                         e.message ?: "Could not prepare video.",
                         Toast.LENGTH_LONG
                     ).show()
-                    currentIndex++
+
+                    currentIndex = itemIndex + 1
                     processNextVideo()
                 }
             }
         }.start()
     }
-    
 
+    private fun saveOutputToFolder(
+        originalName: String,
+        outputFile: File,
+        itemIndex: Int
+    ) {
+        val folderUri = saveTreeUri
 
-    private fun saveConvertedFile(originalName: String) {
+        if (folderUri == null) {
+            outputFile.delete()
+            updateQueueItem(itemIndex, 0, "SAVE FAILED")
+            currentIndex = itemIndex + 1
+            processNextVideo()
+            return
+        }
+
         val baseName = originalName.substringBeforeLast(
             ".", originalName
         ).ifBlank { "Converted_Video" }
 
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_TITLE, "$baseName.amv")
-        }
+        val outputName = "$baseName.amv"
 
-        startActivityForResult(intent, saveVideoRequest)
+        updateQueueItem(itemIndex, 99, "SAVING")
+        statusText.text =
+            "SAVING VIDEO ${itemIndex + 1} OF ${videoQueue.size}"
+
+        Thread {
+            try {
+                val treeId = DocumentsContract.getTreeDocumentId(folderUri)
+
+                val parentDocumentUri =
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        folderUri, treeId
+                    )
+
+                val destinationUri = DocumentsContract.createDocument(
+                    contentResolver,
+                    parentDocumentUri,
+                    "application/octet-stream",
+                    outputName
+                ) ?: throw Exception(
+                    "Could not create the AMV file in that folder."
+                )
+
+                contentResolver.openOutputStream(
+                    destinationUri, "w"
+                )?.use { output ->
+                    outputFile.inputStream().use { input ->
+                        input.copyTo(output)
+                    }
+                } ?: throw Exception(
+                    "Could not write to the selected folder."
+                )
+
+                runOnUiThread {
+                    outputFile.delete()
+                    updateQueueItem(itemIndex, 100, "SAVED")
+
+                    statusText.text =
+                        "SAVED ${itemIndex + 1} OF ${videoQueue.size}"
+
+                    currentIndex = itemIndex + 1
+                    processNextVideo()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    outputFile.delete()
+                    updateQueueItem(itemIndex, 0, "SAVE FAILED")
+
+                    Toast.makeText(
+                        this,
+                        e.message ?: "Could not save the converted video.",
+                        Toast.LENGTH_LONG
+                    ).show()
+
+                    currentIndex = itemIndex + 1
+                    processNextVideo()
+                }
+            }
+        }.start()
     }
 
-    private fun continueQueueAfterSave() {
-        pendingOutput?.delete()
-        pendingOutput = null
-        waitingForSave = false
-        currentIndex++
-        processNextVideo()
-    }
 
     private fun finishQueue() {
         queueRunning = false
-        waitingForSave = false
-        pendingOutput?.delete()
-        pendingOutput = null
         currentInput?.delete()
         currentInput = null
 
@@ -660,27 +799,31 @@ class MainActivity : Activity() {
         progressBar.isIndeterminate = true
 
         chooseButton.isEnabled = true
+        saveLocationButton.isEnabled = true
         convertButton.isEnabled = true
         fitButton.isEnabled = true
         fillButton.isEnabled = true
         stretchButton.isEnabled = true
 
         val completed = videoQueue.count { it.status == "SAVED" }
-        val failed = videoQueue.count { it.status == "FAILED" }
-        val skipped = videoQueue.count { it.status == "SAVE SKIPPED" }
+        val failed = videoQueue.count {
+            it.status == "FAILED" || it.status == "SAVE FAILED"
+        }
 
         statusText.text = "QUEUE FINISHED — $completed SAVED"
 
         Toast.makeText(
             this,
-            "Queue finished!\nSaved: $completed   Failed: $failed   Skipped: $skipped",
+            "Queue finished!\nSaved: $completed   Failed: $failed",
             Toast.LENGTH_LONG
         ).show()
     }
 
     @Deprecated("Legacy result callback kept for broad Android compatibility")
     override fun onActivityResult(
-        requestCode: Int, resultCode: Int, data: Intent?
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
@@ -689,55 +832,40 @@ class MainActivity : Activity() {
             return
         }
 
-        if (requestCode == saveVideoRequest) {
-            val destination = data?.data
-            val source = pendingOutput
+        if (requestCode == saveFolderRequest) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                val uri = data.data!!
 
-            if (resultCode == RESULT_OK && destination != null &&
-                source != null
-            ) {
-                statusText.text = "SAVING VIDEO ${currentIndex + 1}..."
+                val flags = data.flags and (
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
 
-                Thread {
-                    try {
-                        contentResolver.openOutputStream(destination)?.use { output ->
-                            source.inputStream().use { input ->
-                                input.copyTo(output)
-                            }
-                        } ?: throw Exception("Could not save the file.")
+                try {
+                    contentResolver.takePersistableUriPermission(uri, flags)
 
-                        runOnUiThread {
-                            updateQueueItem(currentIndex, 100, "SAVED")
-                            Toast.makeText(
-                                this,
-                                "${videoQueue[currentIndex].name} saved!",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            continueQueueAfterSave()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            updateQueueItem(currentIndex, 0, "SAVE FAILED")
-                            Toast.makeText(
-                                this,
-                                e.message ?: "Could not save the file.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            continueQueueAfterSave()
-                        }
-                    }
-                }.start()
-            } else {
-                if (currentIndex in videoQueue.indices) {
-                    updateQueueItem(currentIndex, 0, "SAVE SKIPPED")
+                    saveTreeUri = uri
+                    prefs.edit().putString(
+                        "save_tree_uri", uri.toString()
+                    ).apply()
+
+                    updateSaveLocationLabel()
+                    statusText.text = "SAVE LOCATION READY"
+
+                    Toast.makeText(
+                        this,
+                        "Automatic save location selected.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Could not remember that folder. Please choose another.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
-                Toast.makeText(
-                    this,
-                    "Save skipped. Moving to the next video.",
-                    Toast.LENGTH_SHORT
-                ).show()
-                continueQueueAfterSave()
             }
+            return
         }
     }
 }
@@ -762,7 +890,6 @@ class ShineButton(
         setTextColor(Color.rgb(255, 226, 155))
         setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
         setPadding(8, 8, 8, 8)
-        isAllCaps = false
         background = null
         setShadowLayer(5f, 0f, 0f, Color.rgb(90, 55, 5))
         setSelectedStyle(selected)
@@ -830,7 +957,9 @@ class ShineButton(
         val save = canvas.save()
 
         val clipPath = Path().apply {
-            addRoundRect(bounds, radius, radius, Path.Direction.CW)
+            addRoundRect(
+                bounds, radius, radius, Path.Direction.CW
+            )
         }
 
         canvas.clipPath(clipPath)
@@ -896,7 +1025,7 @@ class ShineButton(
 
         if (animateLight && animator == null) {
             animator = ValueAnimator.ofFloat(-0.5f, 1.5f).apply {
-                duration = 2800L
+                setDuration(2800L)
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
 
