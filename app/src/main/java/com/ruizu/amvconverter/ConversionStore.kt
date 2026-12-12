@@ -1,1 +1,182 @@
 
+package com.ruizu.amvconverter
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.net.Uri
+
+data class ConversionJob(
+    val id: Long,
+    val inputUri: String,
+    val name: String,
+    val outputTreeUri: String,
+    val sizingMode: String,
+    val status: String,
+    val progress: Int,
+    val durationMs: Long,
+    val errorMessage: String?
+)
+
+data class NewConversionJob(
+    val inputUri: Uri,
+    val name: String,
+    val outputTreeUri: Uri,
+    val sizingMode: String
+)
+
+class ConversionStore(context: Context) :
+    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 1) {
+
+    companion object {
+        private const val TABLE = "conversion_jobs"
+
+        const val WAITING = "WAITING"
+        const val PREPARING = "PREPARING"
+        const val CONVERTING = "CONVERTING"
+        const val SAVING = "SAVING"
+        const val SAVED = "SAVED"
+        const val FAILED = "FAILED"
+        const val SAVE_FAILED = "SAVE FAILED"
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                input_uri TEXT NOT NULL,
+                name TEXT NOT NULL,
+                output_tree_uri TEXT NOT NULL,
+                sizing_mode TEXT NOT NULL,
+                status TEXT NOT NULL,
+                progress INTEGER NOT NULL DEFAULT 0,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                error_message TEXT
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(
+        db: SQLiteDatabase,
+        oldVersion: Int,
+        newVersion: Int
+    ) {
+        // Keep existing queue data when upgrading.
+    }
+
+    @Synchronized
+    fun addJobs(jobs: List<NewConversionJob>): List<Long> {
+        val ids = mutableListOf<Long>()
+        val db = writableDatabase
+
+        db.beginTransaction()
+        try {
+            for (job in jobs) {
+                val values = ContentValues().apply {
+                    put("input_uri", job.inputUri.toString())
+                    put("name", job.name)
+                    put("output_tree_uri", job.outputTreeUri.toString())
+                    put("sizing_mode", job.sizingMode)
+                    put("status", WAITING)
+                    put("progress", 0)
+                    put("duration_ms", 0L)
+                    putNull("error_message")
+                }
+
+                val id = db.insertOrThrow(TABLE, null, values)
+                ids.add(id)
+            }
+
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+
+        return ids
+    }
+
+    @Synchronized
+    fun getAllJobs(): List<ConversionJob> {
+        val jobs = mutableListOf<ConversionJob>()
+
+        readableDatabase.query(
+            TABLE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "id ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                jobs.add(
+                    ConversionJob(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+                        inputUri = cursor.getString(cursor.getColumnIndexOrThrow("input_uri")),
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        outputTreeUri = cursor.getString(cursor.getColumnIndexOrThrow("output_tree_uri")),
+                        sizingMode = cursor.getString(cursor.getColumnIndexOrThrow("sizing_mode")),
+                        status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
+                        progress = cursor.getInt(cursor.getColumnIndexOrThrow("progress")),
+                        durationMs = cursor.getLong(cursor.getColumnIndexOrThrow("duration_ms")),
+                        errorMessage = cursor.getString(cursor.getColumnIndexOrThrow("error_message"))
+                    )
+                )
+            }
+        }
+
+        return jobs
+    }
+
+    @Synchronized
+    fun updateJob(
+        id: Long,
+        status: String,
+        progress: Int,
+        durationMs: Long,
+        errorMessage: String? = null
+    ) {
+        val values = ContentValues().apply {
+            put("status", status)
+            put("progress", progress.coerceIn(0, 100))
+            put("duration_ms", durationMs)
+            if (errorMessage == null) {
+                putNull("error_message")
+            } else {
+                put("error_message", errorMessage)
+            }
+        }
+
+        writableDatabase.update(
+            TABLE,
+            values,
+            "id = ?",
+            arrayOf(id.toString())
+        )
+    }
+
+    @Synchronized
+    fun resetInterruptedJobs() {
+        val values = ContentValues().apply {
+            put("status", WAITING)
+            put("progress", 0)
+            putNull("error_message")
+        }
+
+        writableDatabase.update(
+            TABLE,
+            values,
+            "status IN (?, ?, ?)",
+            arrayOf(PREPARING, CONVERTING, SAVING)
+        )
+    }
+
+    @Synchronized
+    fun deleteAllJobs() {
+        writableDatabase.delete(TABLE, null, null)
+    }
+    }
+    
