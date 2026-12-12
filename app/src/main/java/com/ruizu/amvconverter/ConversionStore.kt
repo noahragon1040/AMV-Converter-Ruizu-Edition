@@ -262,5 +262,14 @@ class ConversionStore(context: Context) :
     fun deleteAllJobs() {
         writableDatabase.delete(TABLE, null, null)
     }
+
+    @Synchronized
+    fun deleteSavedJobs() {
+        writableDatabase.delete(
+            TABLE,
+            "status = ?",
+            arrayOf(SAVED)
+        )
+    }
     }
     
