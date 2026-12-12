@@ -23,7 +23,9 @@ import java.util.concurrent.TimeUnit
 class ConversionService : Service() {
 
     companion object {
-        const val ACTION_START = "com.ruizu.amvconverter.START_CONVERSION"
+        const val ACTION_START =
+            "com.ruizu.amvconverter.START_CONVERSION"
+
         const val EXTRA_CONCURRENCY = "concurrency"
 
         private const val CHANNEL_ID = "amv_conversion_channel"
@@ -43,8 +45,12 @@ class ConversionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+
         store = ConversionStore(this)
+
+        // Recover unfinished jobs if Android previously stopped the service.
         store.resetInterruptedJobs()
+
         createNotificationChannel()
     }
 
@@ -67,22 +73,20 @@ class ConversionService : Service() {
     }
 
     private fun startForegroundSafely() {
-        val notification = buildNotification("Preparing conversions...")
+        val notification =
+            buildNotification("Preparing conversions...")
 
         if (Build.VERSION.SDK_INT >= 29) {
-            val serviceType = if (Build.VERSION.SDK_INT >= 35) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            }
-
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                serviceType
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            startForeground(
+                NOTIFICATION_ID,
+                notification
+            )
         }
     }
 
@@ -93,7 +97,8 @@ class ConversionService : Service() {
                 "AMV Video Conversion",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows the progress of AMV video conversions."
+                description =
+                    "Shows the progress of AMV video conversions."
                 setShowBadge(false)
             }
 
@@ -105,7 +110,10 @@ class ConversionService : Service() {
         }
     }
 
-    private fun buildNotification(message: String): Notification {
+    private fun buildNotification(
+        message: String
+    ): Notification {
+
         val openAppIntent = Intent(
             this,
             MainActivity::class.java
@@ -121,8 +129,12 @@ class ConversionService : Service() {
 
         return if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("AMV Converter – Ruizu Edition")
+                .setSmallIcon(
+                    android.R.drawable.stat_sys_download
+                )
+                .setContentTitle(
+                    "AMV Converter – Ruizu Edition"
+                )
                 .setContentText(message)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
@@ -131,8 +143,12 @@ class ConversionService : Service() {
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("AMV Converter – Ruizu Edition")
+                .setSmallIcon(
+                    android.R.drawable.stat_sys_download
+                )
+                .setContentTitle(
+                    "AMV Converter – Ruizu Edition"
+                )
                 .setContentText(message)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
@@ -156,15 +172,22 @@ class ConversionService : Service() {
             if (serviceStopping) return
 
             val waitingJobs = store.getAllJobs()
-                .filter { it.status == ConversionStore.WAITING }
-                .filter { it.id !in activeJobs }
+                .filter {
+                    it.status == ConversionStore.WAITING
+                }
+                .filter {
+                    it.id !in activeJobs
+                }
 
-            while (
-                activeJobs.size < maximumConcurrent &&
-                waitingJobs.isNotEmpty()
-            ) {
-                val job = waitingJobs.first()
-                activeJobs.add(job.id)
+            // Give each available slot a different waiting job.
+            for (job in waitingJobs) {
+                if (activeJobs.size >= maximumConcurrent) {
+                    break
+                }
+
+                if (!activeJobs.add(job.id)) {
+                    continue
+                }
 
                 Thread {
                     try {
@@ -174,15 +197,30 @@ class ConversionService : Service() {
                             activeJobs.remove(job.id)
                         }
 
+                        // Look for the next waiting video.
                         startPendingJobs()
                     }
-                }.start()
+                }.apply {
+                    name = "AMV-Conversion-${job.id}"
+                    start()
+                }
             }
 
-            if (activeJobs.isEmpty() && waitingJobs.isEmpty()) {
+            val remainingWaiting = store.getAllJobs()
+                .any {
+                    it.status == ConversionStore.WAITING &&
+                        it.id !in activeJobs
+                }
+
+            if (
+                activeJobs.isEmpty() &&
+                !remainingWaiting
+            ) {
                 serviceStopping = true
 
-                updateNotification("All conversions finished.")
+                updateNotification(
+                    "All conversions finished."
+                )
 
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -199,6 +237,12 @@ class ConversionService : Service() {
         var outputFile: File? = null
 
         try {
+            if (job.outputTreeUri.isNullOrBlank()) {
+                throw Exception(
+                    "Choose a save folder before converting."
+                )
+            }
+
             store.updateJob(
                 job.id,
                 ConversionStore.PREPARING,
@@ -217,7 +261,9 @@ class ConversionService : Service() {
                 inputFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
-            } ?: throw Exception("Could not read ${job.name}")
+            } ?: throw Exception(
+                "Could not read ${job.name}"
+            )
 
             val retriever = MediaMetadataRetriever()
 
@@ -225,7 +271,9 @@ class ConversionService : Service() {
             val duration: Long
 
             try {
-                retriever.setDataSource(inputFile.absolutePath)
+                retriever.setDataSource(
+                    inputFile.absolutePath
+                )
 
                 hasAudio = retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO
@@ -289,19 +337,20 @@ class ConversionService : Service() {
             }
 
             val finished = CountDownLatch(1)
+
             var conversionSucceeded = false
             var conversionError: String? = null
 
             FFmpegKit.executeAsync(
                 command,
                 { session ->
-                    conversionSucceeded = ReturnCode.isSuccess(
-                        session.returnCode
-                    )
+                    conversionSucceeded =
+                        ReturnCode.isSuccess(session.returnCode)
 
                     if (!conversionSucceeded) {
-                        conversionError = session.failStackTrace
-                            ?: "FFmpeg conversion failed."
+                        conversionError =
+                            session.failStackTrace
+                                ?: "FFmpeg conversion failed."
                     }
 
                     finished.countDown()
@@ -343,7 +392,8 @@ class ConversionService : Service() {
                 outputFile.length() == 0L
             ) {
                 throw Exception(
-                    conversionError ?: "The AMV output file is empty."
+                    conversionError
+                        ?: "The AMV output file is empty."
                 )
             }
 
@@ -364,10 +414,13 @@ class ConversionService : Service() {
             )
 
         } catch (e: Exception) {
-            val message = e.message ?: "Unknown conversion error."
+            val message =
+                e.message ?: "Unknown conversion error."
 
             val current = store.getAllJobs()
-                .firstOrNull { it.id == job.id }
+                .firstOrNull {
+                    it.id == job.id
+                }
 
             val failedStatus = if (
                 current?.status == ConversionStore.SAVING
@@ -395,8 +448,13 @@ class ConversionService : Service() {
         job: ConversionJob,
         outputFile: File
     ) {
-        val folderUri = Uri.parse(job.outputTreeUri)
-        val treeId = DocumentsContract.getTreeDocumentId(folderUri)
+        val folderString = job.outputTreeUri
+            ?: throw Exception("No save folder selected.")
+
+        val folderUri = Uri.parse(folderString)
+
+        val treeId =
+            DocumentsContract.getTreeDocumentId(folderUri)
 
         val parentDocumentUri =
             DocumentsContract.buildDocumentUriUsingTree(
@@ -413,14 +471,15 @@ class ConversionService : Service() {
 
         val outputName = "${baseName}_${job.id}.amv"
 
-        val destinationUri = DocumentsContract.createDocument(
-            contentResolver,
-            parentDocumentUri,
-            "application/octet-stream",
-            outputName
-        ) ?: throw Exception(
-            "Could not create the AMV file in the selected folder."
-        )
+        val destinationUri =
+            DocumentsContract.createDocument(
+                contentResolver,
+                parentDocumentUri,
+                "application/octet-stream",
+                outputName
+            ) ?: throw Exception(
+                "Could not create the AMV file in the selected folder."
+            )
 
         contentResolver.openOutputStream(
             destinationUri,
