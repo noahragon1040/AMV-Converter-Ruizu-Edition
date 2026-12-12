@@ -72,6 +72,7 @@ class MainActivity : Activity() {
 
     private var saveTreeUri: Uri? = null
     private var concurrency = 2
+    private var queueRunning = false
 
     private val handler = Handler(Looper.getMainLooper())
 
