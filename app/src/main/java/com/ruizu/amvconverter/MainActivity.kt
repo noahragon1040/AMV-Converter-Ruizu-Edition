@@ -96,7 +96,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         store = ConversionStore(this)
-
+        store.deleteSavedJobs()
+        
         window.statusBarColor = Color.rgb(8, 8, 10)
         window.navigationBarColor = Color.rgb(8, 8, 10)
 
