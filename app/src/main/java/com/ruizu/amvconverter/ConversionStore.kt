@@ -11,7 +11,7 @@ data class ConversionJob(
     val id: Long,
     val inputUri: String,
     val name: String,
-    val outputTreeUri: String,
+    val outputTreeUri: String?,
     val sizingMode: String,
     val status: String,
     val progress: Int,
@@ -22,12 +22,12 @@ data class ConversionJob(
 data class NewConversionJob(
     val inputUri: Uri,
     val name: String,
-    val outputTreeUri: Uri,
+    val outputTreeUri: Uri?,
     val sizingMode: String
 )
 
 class ConversionStore(context: Context) :
-    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 1) {
+    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 2) {
 
     companion object {
         private const val TABLE = "conversion_jobs"
@@ -42,13 +42,17 @@ class ConversionStore(context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+        createJobsTable(db)
+    }
+
+    private fun createJobsTable(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE $TABLE (
+            CREATE TABLE IF NOT EXISTS $TABLE (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 input_uri TEXT NOT NULL,
                 name TEXT NOT NULL,
-                output_tree_uri TEXT NOT NULL,
+                output_tree_uri TEXT,
                 sizing_mode TEXT NOT NULL,
                 status TEXT NOT NULL,
                 progress INTEGER NOT NULL DEFAULT 0,
@@ -64,7 +68,48 @@ class ConversionStore(context: Context) :
         oldVersion: Int,
         newVersion: Int
     ) {
-        // Keep existing queue data when upgrading.
+        if (oldVersion < 2) {
+            db.beginTransaction()
+            try {
+                db.execSQL(
+                    "ALTER TABLE $TABLE RENAME TO conversion_jobs_old"
+                )
+
+                createJobsTable(db)
+
+                db.execSQL(
+                    """
+                    INSERT INTO $TABLE (
+                        id,
+                        input_uri,
+                        name,
+                        output_tree_uri,
+                        sizing_mode,
+                        status,
+                        progress,
+                        duration_ms,
+                        error_message
+                    )
+                    SELECT
+                        id,
+                        input_uri,
+                        name,
+                        output_tree_uri,
+                        sizing_mode,
+                        status,
+                        progress,
+                        duration_ms,
+                        error_message
+                    FROM conversion_jobs_old
+                    """.trimIndent()
+                )
+
+                db.execSQL("DROP TABLE conversion_jobs_old")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
     }
 
     @Synchronized
@@ -78,7 +123,13 @@ class ConversionStore(context: Context) :
                 val values = ContentValues().apply {
                     put("input_uri", job.inputUri.toString())
                     put("name", job.name)
-                    put("output_tree_uri", job.outputTreeUri.toString())
+
+                    if (job.outputTreeUri == null) {
+                        putNull("output_tree_uri")
+                    } else {
+                        put("output_tree_uri", job.outputTreeUri.toString())
+                    }
+
                     put("sizing_mode", job.sizingMode)
                     put("status", WAITING)
                     put("progress", 0)
@@ -114,15 +165,33 @@ class ConversionStore(context: Context) :
             while (cursor.moveToNext()) {
                 jobs.add(
                     ConversionJob(
-                        id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
-                        inputUri = cursor.getString(cursor.getColumnIndexOrThrow("input_uri")),
-                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
-                        outputTreeUri = cursor.getString(cursor.getColumnIndexOrThrow("output_tree_uri")),
-                        sizingMode = cursor.getString(cursor.getColumnIndexOrThrow("sizing_mode")),
-                        status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
-                        progress = cursor.getInt(cursor.getColumnIndexOrThrow("progress")),
-                        durationMs = cursor.getLong(cursor.getColumnIndexOrThrow("duration_ms")),
-                        errorMessage = cursor.getString(cursor.getColumnIndexOrThrow("error_message"))
+                        id = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("id")
+                        ),
+                        inputUri = cursor.getString(
+                            cursor.getColumnIndexOrThrow("input_uri")
+                        ),
+                        name = cursor.getString(
+                            cursor.getColumnIndexOrThrow("name")
+                        ),
+                        outputTreeUri = cursor.getString(
+                            cursor.getColumnIndexOrThrow("output_tree_uri")
+                        ),
+                        sizingMode = cursor.getString(
+                            cursor.getColumnIndexOrThrow("sizing_mode")
+                        ),
+                        status = cursor.getString(
+                            cursor.getColumnIndexOrThrow("status")
+                        ),
+                        progress = cursor.getInt(
+                            cursor.getColumnIndexOrThrow("progress")
+                        ),
+                        durationMs = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("duration_ms")
+                        ),
+                        errorMessage = cursor.getString(
+                            cursor.getColumnIndexOrThrow("error_message")
+                        )
                     )
                 )
             }
@@ -143,6 +212,7 @@ class ConversionStore(context: Context) :
             put("status", status)
             put("progress", progress.coerceIn(0, 100))
             put("duration_ms", durationMs)
+
             if (errorMessage == null) {
                 putNull("error_message")
             } else {
@@ -155,6 +225,20 @@ class ConversionStore(context: Context) :
             values,
             "id = ?",
             arrayOf(id.toString())
+        )
+    }
+
+    @Synchronized
+    fun setOutputFolderForWaitingJobs(folderUri: Uri) {
+        val values = ContentValues().apply {
+            put("output_tree_uri", folderUri.toString())
+        }
+
+        writableDatabase.update(
+            TABLE,
+            values,
+            "status = ? AND output_tree_uri IS NULL",
+            arrayOf(WAITING)
         )
     }
 
