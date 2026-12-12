@@ -1,4 +1,3 @@
-
 package com.ruizu.amvconverter
 
 import android.app.Notification
@@ -309,30 +308,31 @@ class ConversionService : Service() {
                     "pad=330:240:30:0:black,crop=300:240:0:0"
 
                 else ->
-    "scale=245:216:force_original_aspect_ratio=decrease," +
-    "setsar=1," +
-    "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
-    "pad=350:240:45:0:black,crop=300:240:0:0"
+                    "scale=245:216:force_original_aspect_ratio=decrease," +
+                    "setsar=1," +
+                    "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
+                    "pad=350:240:45:0:black,crop=300:240:0:0"
             }
 
             val inputPath = inputFile.absolutePath
             val outputPath = outputFile.absolutePath
 
+            // EXPERIMENT: attempt two-channel stereo AMV audio.
             val command = if (hasAudio) {
                 "-y -i \"$inputPath\" " +
                 "-map 0:v:0 -map 0:a:0 " +
                 "-vf \"$videoFilter\" " +
                 "-r 15 -c:v amv -pix_fmt yuvj420p " +
-                "-c:a adpcm_ima_amv -ar 22050 -ac 1 " +
+                "-c:a adpcm_ima_amv -ar 22050 -ac 2 " +
                 "-block_size 1470 -shortest " +
                 "-f amv \"$outputPath\""
             } else {
                 "-y -i \"$inputPath\" " +
-                "-f lavfi -i anullsrc=channel_layout=mono:sample_rate=22050 " +
+                "-f lavfi -i anullsrc=channel_layout=stereo:sample_rate=22050 " +
                 "-map 0:v:0 -map 1:a:0 " +
                 "-vf \"$videoFilter\" " +
                 "-r 15 -c:v amv -pix_fmt yuvj420p " +
-                "-c:a adpcm_ima_amv -ar 22050 -ac 1 " +
+                "-c:a adpcm_ima_amv -ar 22050 -ac 2 " +
                 "-block_size 1470 -shortest " +
                 "-f amv \"$outputPath\""
             }
