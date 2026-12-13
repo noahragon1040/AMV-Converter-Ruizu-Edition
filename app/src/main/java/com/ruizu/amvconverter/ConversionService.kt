@@ -120,62 +120,93 @@ manager.createNotificationChannel(resultChannel)
         }
     }
 
-    private fun buildNotification(
-        message: String
-    ): Notification {
+    
+private fun buildNotification(
+    message: String,
+    progress: Int? = null
+): Notification {
 
-        val openAppIntent = Intent(
-            this,
-            MainActivity::class.java
+    val openAppIntent = Intent(
+        this,
+        MainActivity::class.java
+    )
+
+    val pendingIntent = PendingIntent.getActivity(
+        this,
+        4102,
+        openAppIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val builder = if (Build.VERSION.SDK_INT >= 26) {
+        Notification.Builder(this, CHANNEL_ID)
+    } else {
+        @Suppress("DEPRECATION")
+        Notification.Builder(this)
+    }
+
+    return builder
+        .setSmallIcon(android.R.drawable.stat_sys_download)
+        .setContentTitle("AMV Converter – Ruizu Edition")
+        .setContentText(message)
+        .setStyle(
+            Notification.BigTextStyle().bigText(message)
         )
+        .setProgress(100, progress ?: 0, progress == null)
+        .setContentIntent(pendingIntent)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .build()
+}
 
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            4102,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
+private fun updateNotification(
+    message: String,
+    progress: Int? = null
+) {
+    val manager = getSystemService(
+        NotificationManager::class.java
+    )
 
-        return if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(
-                    android.R.drawable.stat_sys_download
-                )
-                .setContentTitle(
-                    "AMV Converter – Ruizu Edition"
-                )
-                .setContentText(message)
-                .setContentIntent(pendingIntent)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setSmallIcon(
-                    android.R.drawable.stat_sys_download
-                )
-                .setContentTitle(
-                    "AMV Converter – Ruizu Edition"
-                )
-                .setContentText(message)
-                .setContentIntent(pendingIntent)
-                .setOngoing(true)
-                .build()
+    manager.notify(
+        NOTIFICATION_ID,
+        buildNotification(message, progress)
+    )
+}
+
+private fun updateOngoingNotification() {
+    val activeJobs = store.getAllJobs().filter {
+        it.status == ConversionStore.PREPARING ||
+        it.status == ConversionStore.CONVERTING ||
+        it.status == ConversionStore.SAVING
+    }
+
+    if (activeJobs.isEmpty()) {
+        updateNotification("Preparing conversions...")
+        return
+    }
+
+    val details = activeJobs.map { job ->
+        val stage = when (job.status) {
+            ConversionStore.PREPARING -> "Preparing"
+            ConversionStore.SAVING -> "Saving"
+            else -> "Converting"
         }
+
+        "$stage: ${job.name} (${job.progress}%)"
     }
 
-    private fun updateNotification(message: String) {
-        val manager = getSystemService(
-            NotificationManager::class.java
-        )
+    val averageProgress = activeJobs
+        .map { it.progress.coerceIn(0, 100) }
+        .average()
+        .toInt()
 
-        manager.notify(
-            NOTIFICATION_ID,
-            buildNotification(message)
-        )
-    }
+    updateNotification(
+        details.joinToString("\n"),
+        averageProgress
+    )
+}
+    
     private fun showResultNotification(
     job: ConversionJob,
     succeeded: Boolean,
