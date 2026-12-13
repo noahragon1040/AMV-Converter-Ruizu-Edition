@@ -2,6 +2,7 @@
 package com.ruizu.amvconverter
 
 import android.app.Activity
+import android.Manifest
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
