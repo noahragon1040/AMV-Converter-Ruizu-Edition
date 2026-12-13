@@ -490,7 +490,8 @@ manager.createNotificationChannel(resultChannel)
                 100,
                 duration
             )
-
+            showResultNotification(job, succeeded = true)
+            
         } catch (e: Exception) {
             val message =
                 e.message ?: "Unknown conversion error."
