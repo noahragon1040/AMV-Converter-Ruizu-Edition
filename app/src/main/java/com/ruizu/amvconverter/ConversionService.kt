@@ -479,9 +479,7 @@ private fun updateOngoingNotification() {
                             duration
                         )
 
-                        updateNotification(
-                            "Converting ${job.name}: $percent%"
-                        )
+                        updateOngoingNotification()
                     }
                 }
             )
