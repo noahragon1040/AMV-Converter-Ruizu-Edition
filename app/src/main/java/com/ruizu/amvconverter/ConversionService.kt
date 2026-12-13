@@ -176,7 +176,74 @@ manager.createNotificationChannel(resultChannel)
             buildNotification(message)
         )
     }
+    private fun showResultNotification(
+    job: ConversionJob,
+    succeeded: Boolean,
+    message: String? = null
+) {
+    val notificationId = (
+        job.id.hashCode() and 0x7fffffff
+    ).let {
+        if (it == NOTIFICATION_ID) it + 1 else it
+    }
 
+    val title = if (succeeded) {
+        "Conversion completed!"
+    } else {
+        "Conversion failed"
+    }
+
+    val details = if (succeeded) {
+        "${job.name} was successfully converted."
+    } else {
+        "${job.name}: ${message ?: "Unknown error."}"
+    }
+
+    val openAppIntent = Intent(
+        this,
+        MainActivity::class.java
+    )
+
+    val pendingIntent = PendingIntent.getActivity(
+        this,
+        notificationId,
+        openAppIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val builder = if (Build.VERSION.SDK_INT >= 26) {
+        Notification.Builder(this, RESULT_CHANNEL_ID)
+    } else {
+        @Suppress("DEPRECATION")
+        Notification.Builder(this)
+    }
+
+    val notification = builder
+        .setSmallIcon(
+            if (succeeded) {
+                android.R.drawable.stat_sys_download_done
+            } else {
+                android.R.drawable.stat_notify_error
+            }
+        )
+        .setContentTitle(title)
+        .setContentText(job.name)
+        .setStyle(
+            Notification.BigTextStyle()
+                .bigText(details)
+        )
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+
+    val manager = getSystemService(
+        NotificationManager::class.java
+    )
+
+    manager.notify(notificationId, notification)
+    }
+    
     private fun startPendingJobs() {
         synchronized(lock) {
             if (serviceStopping) return
