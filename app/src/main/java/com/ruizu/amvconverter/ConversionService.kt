@@ -29,6 +29,7 @@ class ConversionService : Service() {
         const val EXTRA_CONCURRENCY = "concurrency"
 
         private const val CHANNEL_ID = "amv_conversion_channel"
+        private const val RESULT_CHANNEL_ID = "amv_conversion_results"
         private const val NOTIFICATION_ID = 4101
     }
 
@@ -107,6 +108,15 @@ class ConversionService : Service() {
             )
 
             manager.createNotificationChannel(channel)
+            val resultChannel = NotificationChannel(
+    RESULT_CHANNEL_ID,
+    "Conversion Results",
+    NotificationManager.IMPORTANCE_DEFAULT
+).apply {
+    description = "Notifies you when individual video conversions succeed or fail."
+}
+
+manager.createNotificationChannel(resultChannel)
         }
     }
 
