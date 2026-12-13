@@ -357,7 +357,8 @@ private fun updateOngoingNotification() {
                 0,
                 0L
             )
-
+            updateOngoingNotification()
+            
             inputFile = File(
                 cacheDir,
                 "amv_input_${job.id}_${System.currentTimeMillis()}"
@@ -400,7 +401,8 @@ private fun updateOngoingNotification() {
                 0,
                 duration
             )
-
+            updateOngoingNotification()
+            
             outputFile = File(
                 cacheDir,
                 "amv_output_${job.id}_${System.currentTimeMillis()}.amv"
@@ -510,7 +512,8 @@ private fun updateOngoingNotification() {
                 99,
                 duration
             )
-
+            updateOngoingNotification()
+            
             saveOutput(job, outputFile)
 
             store.updateJob(
