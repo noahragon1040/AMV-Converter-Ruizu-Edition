@@ -516,7 +516,12 @@ manager.createNotificationChannel(resultChannel)
                 current?.durationMs ?: 0L,
                 message.take(500)
             )
-
+            showResultNotification(
+    job,
+    succeeded = false,
+    message = message
+)
+            
         } finally {
             inputFile?.delete()
             outputFile?.delete()
