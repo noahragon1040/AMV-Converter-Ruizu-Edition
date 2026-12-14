@@ -81,7 +81,19 @@ private val cancellationFlags =
         flags: Int,
         startId: Int
     ): Int {
+        if (intent?.action == ACTION_CANCEL_JOB) {
+    val jobId = intent.getLongExtra(
+        EXTRA_JOB_ID,
+        -1L
+    )
 
+    if (jobId >= 0L) {
+        cancelActiveJob(jobId)
+    }
+
+    return START_STICKY
+        }
+        
         maximumConcurrent = (
             intent?.getIntExtra(EXTRA_CONCURRENCY, 2) ?: 2
         ).coerceIn(1, 3)
