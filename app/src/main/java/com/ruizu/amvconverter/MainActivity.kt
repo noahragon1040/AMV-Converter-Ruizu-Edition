@@ -1,4 +1,3 @@
-
 package com.ruizu.amvconverter
 
 import android.app.Activity
@@ -60,6 +59,11 @@ class MainActivity : Activity() {
     private lateinit var concurrencyTwo: ShineButton
     private lateinit var concurrencyThree: ShineButton
 
+    private lateinit var drawerPanel: LinearLayout
+    private lateinit var drawerContent: LinearLayout
+    private lateinit var drawerScrim: View
+    private lateinit var menuButton: ShineButton
+
     private data class QueueItem(
         val id: Long,
         val uri: Uri,
@@ -97,18 +101,21 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-) {
-    requestPermissions(
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        2001
-    )
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                2001
+            )
         }
-        
+
         store = ConversionStore(this)
         store.deleteSavedJobs()
-        
+
         window.statusBarColor = Color.rgb(8, 8, 10)
         window.navigationBarColor = Color.rgb(8, 8, 10)
 
@@ -134,6 +141,46 @@ class MainActivity : Activity() {
         val layeredBackground = LayerDrawable(
             arrayOf(photoLayer, darkOverlay)
         )
+
+        drawerContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(24), dp(18), dp(28))
+        }
+
+        val drawerTitle = TextView(this).apply {
+            text = "CONTROL CENTER"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(lightGold)
+            letterSpacing = 0.10f
+            setShadowLayer(7f, 0f, 1f, Color.BLACK)
+            setPadding(0, dp(8), 0, dp(5))
+        }
+
+        drawerContent.addView(drawerTitle, matchWidth())
+
+        val drawerSubtitle = TextView(this).apply {
+            text = "Conversion settings & app information"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(platinum)
+            setPadding(0, 0, 0, dp(20))
+        }
+
+        drawerContent.addView(drawerSubtitle, matchWidth())
+
+        val settingsHeading = TextView(this).apply {
+            text = "—  OUTPUT & CONVERSION  —"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(gold)
+            letterSpacing = 0.07f
+            setPadding(0, dp(8), 0, dp(12))
+        }
+
+        drawerContent.addView(settingsHeading, matchWidth())
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -190,7 +237,6 @@ class MainActivity : Activity() {
         }
 
         root.addView(chooseButton, buttonParams(60))
-
         saveLocationButton = ShineButton(
             this, "▣   SAVE LOCATION", gold, false, true
         ).apply {
@@ -198,7 +244,7 @@ class MainActivity : Activity() {
             setOnClickListener { chooseSaveLocation() }
         }
 
-        root.addView(saveLocationButton, buttonParams(54))
+        drawerContent.addView(saveLocationButton, buttonParams(54))
 
         saveLocationText = TextView(this).apply {
             text = "No save folder selected"
@@ -210,7 +256,28 @@ class MainActivity : Activity() {
             setPadding(dp(5), dp(3), dp(5), dp(8))
         }
 
-        root.addView(saveLocationText, matchWidth())
+        drawerContent.addView(saveLocationText, matchWidth())
+
+        val notificationHeading = TextView(this).apply {
+            text = "—  NOTIFICATIONS  —"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(gold)
+            letterSpacing = 0.07f
+            setPadding(0, dp(16), 0, dp(8))
+        }
+
+        drawerContent.addView(notificationHeading, matchWidth())
+
+        val notificationButton = ShineButton(
+            this, "♢   NOTIFICATION SETTINGS", gold, false, true
+        ).apply {
+            textSize = 13f
+            setOnClickListener { openNotificationSettings() }
+        }
+
+        drawerContent.addView(notificationButton, buttonParams(50))
 
         saveTreeUri = prefs.getString(
             "save_tree_uri", null
@@ -262,7 +329,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(13))
         }
 
-        root.addView(sizingTitle, matchWidth())
+        drawerContent.addView(sizingTitle, matchWidth())
 
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -306,7 +373,7 @@ class MainActivity : Activity() {
             modeRow.addView(button, params)
         }
 
-        root.addView(modeRow, matchWidth())
+        drawerContent.addView(modeRow, matchWidth())
 
         updateModeButtons(
             prefs.getString("sizing_mode", "fit") ?: "fit"
@@ -322,7 +389,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(20), 0, dp(12))
         }
 
-        root.addView(details, matchWidth())
+        drawerContent.addView(details, matchWidth())
 
         val concurrencyTitle = TextView(this).apply {
             text = "—  SIMULTANEOUS CONVERSIONS  —"
@@ -334,7 +401,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(7), 0, dp(7))
         }
 
-        root.addView(concurrencyTitle, matchWidth())
+        drawerContent.addView(concurrencyTitle, matchWidth())
 
         val concurrencyRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -385,7 +452,27 @@ class MainActivity : Activity() {
 
         updateConcurrencyButtons()
 
-        root.addView(concurrencyRow, matchWidth())
+        drawerContent.addView(concurrencyRow, matchWidth())
+        val helpHeading = TextView(this).apply {
+            text = "—  HELP & ABOUT  —"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(gold)
+            letterSpacing = 0.07f
+            setPadding(0, dp(24), 0, dp(10))
+        }
+
+        drawerContent.addView(helpHeading, matchWidth())
+
+        val helpButton = ShineButton(
+            this, "ⓘ   HELP & ABOUT", gold, false, true
+        ).apply {
+            textSize = 14f
+            setOnClickListener { showHelpDialog() }
+        }
+
+        drawerContent.addView(helpButton, buttonParams(50))
 
         val queueTitle = TextView(this).apply {
             text = "—  CONVERSION QUEUE  —"
@@ -453,11 +540,328 @@ class MainActivity : Activity() {
             addView(root)
         }
 
-        setContentView(scroll)
+        val screen = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(5, 6, 8))
+        }
 
+        screen.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        drawerScrim = View(this).apply {
+            setBackgroundColor(Color.argb(190, 0, 0, 0))
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { closeDrawer() }
+        }
+
+        screen.addView(
+            drawerScrim,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val drawerScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(drawerContent)
+        }
+
+        drawerPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.rgb(22, 22, 23),
+                    Color.rgb(8, 9, 11),
+                    Color.rgb(18, 17, 15)
+                )
+            ).apply {
+                setStroke(dp(1), Color.argb(210, 218, 178, 85))
+            }
+
+            elevation = dp(18).toFloat()
+            visibility = View.GONE
+
+            translationX = -minOf(
+                dp(330),
+                resources.displayMetrics.widthPixels - dp(48)
+            ).toFloat()
+
+            addView(
+                drawerScroll,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+
+        val drawerWidth = minOf(
+            dp(330),
+            resources.displayMetrics.widthPixels - dp(48)
+        )
+
+        screen.addView(
+            drawerPanel,
+            FrameLayout.LayoutParams(
+                drawerWidth,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.START
+            )
+        )
+
+        menuButton = ShineButton(
+            this, "☰", gold, false, true
+        ).apply {
+            textSize = 25f
+            contentDescription = "Open settings menu"
+            setOnClickListener { openDrawer() }
+        }
+
+        screen.addView(
+            menuButton,
+            FrameLayout.LayoutParams(
+                dp(56),
+                dp(50),
+                Gravity.TOP or Gravity.START
+            ).apply {
+                setMargins(dp(12), dp(15), 0, 0)
+            }
+        )
+
+        setContentView(screen)
         refreshQueueFromStore()
+
+        if (!prefs.getBoolean("drawer_intro_seen", false)) {
+            screen.post { showDrawerIntro(screen) }
+        }
     }
 
+    private fun openDrawer() {
+        if (!::drawerPanel.isInitialized) return
+
+        drawerScrim.visibility = View.VISIBLE
+        drawerPanel.visibility = View.VISIBLE
+        drawerPanel.translationX =
+            -drawerPanel.layoutParams.width.toFloat()
+
+        drawerScrim.animate()
+            .alpha(0.72f)
+            .setDuration(220L)
+            .start()
+
+        drawerPanel.animate()
+            .translationX(0f)
+            .setDuration(260L)
+            .start()
+    }
+
+    private fun closeDrawer() {
+        if (
+            !::drawerPanel.isInitialized ||
+            drawerPanel.visibility != View.VISIBLE
+        ) return
+
+        drawerPanel.animate()
+            .translationX(-drawerPanel.layoutParams.width.toFloat())
+            .setDuration(220L)
+            .withEndAction {
+                drawerPanel.visibility = View.GONE
+            }
+            .start()
+
+        drawerScrim.animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction {
+                drawerScrim.visibility = View.GONE
+            }
+            .start()
+    }
+    private fun openNotificationSettings() {
+        closeDrawer()
+
+        try {
+            val intent = Intent(
+                "android.settings.APP_NOTIFICATION_SETTINGS"
+            ).apply {
+                putExtra(
+                    "android.provider.extra.APP_PACKAGE",
+                    packageName
+                )
+            }
+
+            startActivity(intent)
+
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+                Toast.makeText(
+                    this,
+                    "Open Android Settings to manage app notifications.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showDrawerIntro(screen: FrameLayout) {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(218, 0, 0, 0))
+            isClickable = true
+            isFocusable = true
+        }
+
+        val message = TextView(this).apply {
+            text = "YOUR SETTINGS HAVE A NEW HOME\n\n" +
+                "Tap the menu icon to open the Control Center. " +
+                "You can change video sizing, conversion speed, " +
+                "save location, notification settings, and find help there."
+
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(platinum)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(20, 21, 23))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(2), gold)
+            }
+
+            setShadowLayer(10f, 0f, 0f, gold)
+        }
+
+        overlay.addView(
+            message,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            ).apply {
+                setMargins(dp(82), dp(24), dp(18), 0)
+            }
+        )
+
+        val arrow = TextView(this).apply {
+            text = "⬆"
+            textSize = 48f
+            gravity = Gravity.CENTER
+            setTextColor(lightGold)
+            setShadowLayer(18f, 0f, 0f, gold)
+        }
+
+        overlay.addView(
+            arrow,
+            FrameLayout.LayoutParams(
+                dp(64),
+                dp(76),
+                Gravity.TOP or Gravity.START
+            ).apply {
+                setMargins(dp(8), dp(65), 0, 0)
+            }
+        )
+
+        val tapHint = TextView(this).apply {
+            text = "TAP ANYWHERE TO CONTINUE"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(lightGold)
+            letterSpacing = 0.08f
+        }
+
+        overlay.addView(
+            tapHint,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(54),
+                Gravity.BOTTOM
+            ).apply {
+                setMargins(dp(20), 0, dp(20), dp(38))
+            }
+        )
+
+        val pulse = ValueAnimator.ofFloat(1f, 1.22f).apply {
+            duration = 700L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+
+            addUpdateListener {
+                val scale = it.animatedValue as Float
+                arrow.scaleX = scale
+                arrow.scaleY = scale
+            }
+
+            start()
+        }
+
+        overlay.setOnClickListener {
+            pulse.cancel()
+
+            prefs.edit().putBoolean(
+                "drawer_intro_seen", true
+            ).apply()
+
+            screen.removeView(overlay)
+        }
+
+        screen.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    private fun showHelpDialog() {
+        closeDrawer()
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("AMV Converter — Help & About")
+            .setMessage(
+                "OUTPUT FORMAT\n" +
+                    "Videos are converted for the Ruizu player at " +
+                    "300 × 240 and 15 FPS, with 22,050 Hz mono audio.\n\n" +
+
+                    "VIDEO SIZING\n" +
+                    "Fit Entire Video keeps the full picture visible. " +
+                    "Fill Screen fills the display and may crop edges. " +
+                    "Stretch To Screen fills the display by stretching the picture.\n\n" +
+
+                    "CONVERSION SPEED\n" +
+                    "Choose 1, 2, or 3 simultaneous conversions. " +
+                    "More simultaneous jobs may use more memory and battery.\n\n" +
+
+                    "QUEUE CONTROLS\n" +
+                    "Use the arrows to reorder waiting videos, " +
+                    "Remove to delete a waiting job, and Cancel Conversion " +
+                    "to stop an active job.\n\n" +
+
+                    "NOTIFICATIONS\n" +
+                    "Use Notification Settings to manage Android notification " +
+                    "permission, sound, vibration, and display options. " +
+                    "Android controls these channel settings.\n\n" +
+
+                    "SAVE LOCATION\n" +
+                    "Choose a folder once. Converted AMV files are saved there automatically."
+            )
+            .setPositiveButton("GOT IT", null)
+            .show()
+    }
 
     private fun matchWidth(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(
@@ -523,7 +927,6 @@ class MainActivity : Activity() {
 
         startActivityForResult(intent, pickVideoRequest)
     }
-
     private fun getDisplayName(uri: Uri): String {
         var name: String? = null
 
@@ -680,120 +1083,131 @@ class MainActivity : Activity() {
             heading.addView(percent)
 
             row.addView(heading)
-row.addView(state)
-row.addView(bar)
+            row.addView(state)
+            row.addView(bar)
 
-val actions = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-    setPadding(0, dp(6), 0, 0)
-}
-
-if (item.status == ConversionStore.WAITING) {
-
-    val waitingItems = videoQueue.filter {
-        it.status == ConversionStore.WAITING
-    }
-
-    val waitingIndex = waitingItems.indexOfFirst {
-        it.id == item.id
-    }
-
-    val upButton = ShineButton(
-        this, "↑", gold, false, false
-    ).apply {
-        textSize = 17f
-        isEnabled = waitingIndex > 0
-        setOnClickListener {
-            store.moveWaitingJob(item.id, -1)
-            refreshQueueFromStore()
-        }
-    }
-
-    val downButton = ShineButton(
-        this, "↓", gold, false, false
-    ).apply {
-        textSize = 17f
-        isEnabled = waitingIndex < waitingItems.lastIndex
-        setOnClickListener {
-            store.moveWaitingJob(item.id, 1)
-            refreshQueueFromStore()
-        }
-    }
-
-    val removeButton = ShineButton(
-        this, "✕ REMOVE", gold, false, false
-    ).apply {
-        textSize = 10f
-        setOnClickListener {
-            if (store.deleteWaitingJob(item.id)) {
-                refreshQueueFromStore()
-                Toast.makeText(
-                    this@MainActivity,
-                    "Video removed from queue.",
-                    Toast.LENGTH_SHORT
-                ).show()
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, 0)
             }
-        }
-    }
 
-    actions.addView(upButton, LinearLayout.LayoutParams(dp(42), dp(36)))
-    actions.addView(downButton, LinearLayout.LayoutParams(dp(42), dp(36)))
-    actions.addView(removeButton, LinearLayout.LayoutParams(dp(100), dp(36)))
+            if (item.status == ConversionStore.WAITING) {
 
-} else if (
-    item.status == ConversionStore.PREPARING ||
-    item.status == ConversionStore.CONVERTING ||
-    item.status == ConversionStore.SAVING
-) {
+                val waitingItems = videoQueue.filter {
+                    it.status == ConversionStore.WAITING
+                }
 
-    val cancelButton = ShineButton(
-        this, "✕ CANCEL CONVERSION", gold, false, false
-    ).apply {
-        textSize = 11f
-        setOnClickListener {
-            val cancelIntent = Intent(
-                this@MainActivity,
-                ConversionService::class.java
-            ).apply {
-                action = ConversionService.ACTION_CANCEL_JOB
-                putExtra(
-                    ConversionService.EXTRA_JOB_ID,
-                    item.id
+                val waitingIndex = waitingItems.indexOfFirst {
+                    it.id == item.id
+                }
+
+                val upButton = ShineButton(
+                    this, "↑", gold, false, false
+                ).apply {
+                    textSize = 17f
+                    isEnabled = waitingIndex > 0
+                    setOnClickListener {
+                        store.moveWaitingJob(item.id, -1)
+                        refreshQueueFromStore()
+                    }
+                }
+
+                val downButton = ShineButton(
+                    this, "↓", gold, false, false
+                ).apply {
+                    textSize = 17f
+                    isEnabled = waitingIndex < waitingItems.lastIndex
+                    setOnClickListener {
+                        store.moveWaitingJob(item.id, 1)
+                        refreshQueueFromStore()
+                    }
+                }
+
+                val removeButton = ShineButton(
+                    this, "✕ REMOVE", gold, false, false
+                ).apply {
+                    textSize = 10f
+                    setOnClickListener {
+                        if (store.deleteWaitingJob(item.id)) {
+                            refreshQueueFromStore()
+
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Video removed from queue.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+
+                actions.addView(
+                    upButton,
+                    LinearLayout.LayoutParams(dp(42), dp(36))
+                )
+
+                actions.addView(
+                    downButton,
+                    LinearLayout.LayoutParams(dp(42), dp(36))
+                )
+
+                actions.addView(
+                    removeButton,
+                    LinearLayout.LayoutParams(dp(100), dp(36))
+                )
+
+            } else if (
+                item.status == ConversionStore.PREPARING ||
+                item.status == ConversionStore.CONVERTING ||
+                item.status == ConversionStore.SAVING
+            ) {
+
+                val cancelButton = ShineButton(
+                    this, "✕ CANCEL CONVERSION", gold, false, false
+                ).apply {
+                    textSize = 11f
+                    setOnClickListener {
+                        val cancelIntent = Intent(
+                            this@MainActivity,
+                            ConversionService::class.java
+                        ).apply {
+                            action = ConversionService.ACTION_CANCEL_JOB
+                            putExtra(
+                                ConversionService.EXTRA_JOB_ID,
+                                item.id
+                            )
+                        }
+
+                        startService(cancelIntent)
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Cancellation requested.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+
+                actions.addView(
+                    cancelButton,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(38)
+                    )
                 )
             }
 
-            startService(cancelIntent)
+            if (actions.childCount > 0) {
+                row.addView(actions)
+            }
 
-            Toast.makeText(
-                this@MainActivity,
-                "Cancellation requested.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    actions.addView(
-        cancelButton,
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(38)
-        )
-    )
-}
-
-if (actions.childCount > 0) {
-    row.addView(actions)
-}
-
-queueContainer.addView(row)
+            queueContainer.addView(row)
 
             item.progressBar = bar
             item.statusView = state
             item.percentView = percent
         }
     }
-
     private fun refreshQueueFromStore() {
         if (!::store.isInitialized) return
 
@@ -804,14 +1218,14 @@ queueContainer.addView(row)
         }
 
         val oldSignature = videoQueue.map {
-    it.id to it.status
-}
+            it.id to it.status
+        }
 
-val newSignature = jobs.map {
-    it.id to it.status
-}
+        val newSignature = jobs.map {
+            it.id to it.status
+        }
 
-if (oldSignature != newSignature) {
+        if (oldSignature != newSignature) {
             videoQueue.clear()
 
             jobs.forEach { job ->
@@ -827,6 +1241,7 @@ if (oldSignature != newSignature) {
             }
 
             buildQueueRows()
+
         } else {
             jobs.forEachIndexed { index, job ->
                 val item = videoQueue[index]
@@ -871,15 +1286,13 @@ if (oldSignature != newSignature) {
             else -> "${jobs.size} videos in queue"
         }
 
-        progressBar.visibility = if (queueRunning) {
-            View.VISIBLE
-        } else {
-            View.GONE
-        }
+        progressBar.visibility =
+            if (queueRunning) View.VISIBLE else View.GONE
 
         chooseButton.isEnabled = !queueRunning
         saveLocationButton.isEnabled = !queueRunning
-        convertButton.isEnabled = !queueRunning && waitingCount > 0
+        convertButton.isEnabled =
+            !queueRunning && waitingCount > 0
 
         fitButton.isEnabled = !queueRunning
         fillButton.isEnabled = !queueRunning
@@ -889,16 +1302,17 @@ if (oldSignature != newSignature) {
         concurrencyTwo.isEnabled = !queueRunning
         concurrencyThree.isEnabled = !queueRunning
 
-        if (queueRunning) {
-            statusText.text =
+        statusText.text = when {
+            queueRunning ->
                 "$activeCount CONVERSION(S) RUNNING"
-        } else if (waitingCount > 0) {
-            statusText.text =
+
+            waitingCount > 0 ->
                 "$waitingCount VIDEO(S) READY"
-        } else if (jobs.isEmpty()) {
-            statusText.text = "READY TO CONVERT"
-        } else {
-            statusText.text =
+
+            jobs.isEmpty() ->
+                "READY TO CONVERT"
+
+            else ->
                 "QUEUE COMPLETE — $savedCount SAVED, $failedCount FAILED"
         }
     }
@@ -907,6 +1321,7 @@ if (oldSignature != newSignature) {
         if (queueRunning) return
 
         val jobs = store.getAllJobs()
+
         val waitingCount = jobs.count {
             it.status == ConversionStore.WAITING
         }
@@ -917,6 +1332,7 @@ if (oldSignature != newSignature) {
                 "There are no waiting videos to convert.",
                 Toast.LENGTH_SHORT
             ).show()
+
             refreshQueueFromStore()
             return
         }
@@ -935,7 +1351,8 @@ if (oldSignature != newSignature) {
         store.setOutputFolderForWaitingJobs(saveTreeUri!!)
 
         concurrency = prefs.getInt(
-            "conversion_concurrency", 2
+            "conversion_concurrency",
+            2
         ).coerceIn(1, 3)
 
         val serviceIntent = Intent(
@@ -943,6 +1360,7 @@ if (oldSignature != newSignature) {
             ConversionService::class.java
         ).apply {
             action = ConversionService.ACTION_START
+
             putExtra(
                 ConversionService.EXTRA_CONCURRENCY,
                 concurrency
@@ -950,7 +1368,7 @@ if (oldSignature != newSignature) {
         }
 
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= 26) {
                 startForegroundService(serviceIntent)
             } else {
                 startService(serviceIntent)
@@ -970,7 +1388,6 @@ if (oldSignature != newSignature) {
         }
     }
 
-
     @Deprecated("Legacy result callback kept for Android compatibility")
     override fun onActivityResult(
         requestCode: Int,
@@ -988,7 +1405,10 @@ if (oldSignature != newSignature) {
         }
 
         if (requestCode == saveFolderRequest) {
-            if (resultCode == RESULT_OK && data?.data != null) {
+            if (
+                resultCode == RESULT_OK &&
+                data?.data != null
+            ) {
                 val uri = data.data!!
 
                 val flags = data.flags and (
@@ -1035,11 +1455,24 @@ if (oldSignature != newSignature) {
         }
     }
 
+    @Deprecated("Back callback used to close the settings drawer")
+    override fun onBackPressed() {
+        if (
+            ::drawerPanel.isInitialized &&
+            drawerPanel.visibility == View.VISIBLE
+        ) {
+            closeDrawer()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
 
         if (::store.isInitialized) {
             refreshQueueFromStore()
+
             handler.removeCallbacks(refreshRunnable)
             handler.post(refreshRunnable)
         }
@@ -1061,7 +1494,6 @@ if (oldSignature != newSignature) {
     }
 }
 
-
 class ShineButton(
     context: android.content.Context,
     label: String,
@@ -1072,6 +1504,7 @@ class ShineButton(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bounds = RectF()
+
     private var shinePosition = -0.5f
     private var selectedStyle = selected
     private var animator: ValueAnimator? = null
@@ -1079,13 +1512,26 @@ class ShineButton(
     init {
         text = label
         gravity = Gravity.CENTER
+
         setTextColor(Color.rgb(255, 226, 155))
+
         setTypeface(
-            Typeface.create("sans-serif-medium", Typeface.BOLD)
+            Typeface.create(
+                "sans-serif-medium",
+                Typeface.BOLD
+            )
         )
+
         setPadding(8, 8, 8, 8)
         background = null
-        setShadowLayer(5f, 0f, 0f, Color.rgb(90, 55, 5))
+
+        setShadowLayer(
+            5f,
+            0f,
+            0f,
+            Color.rgb(90, 55, 5)
+        )
+
         setSelectedStyle(selected)
     }
 
@@ -1123,14 +1569,24 @@ class ShineButton(
             return
         }
 
-        val radius = 14f * resources.displayMetrics.density
-        bounds.set(1f, 1f, w - 1f, h - 1f)
+        val radius =
+            14f * resources.displayMetrics.density
+
+        bounds.set(
+            1f,
+            1f,
+            w - 1f,
+            h - 1f
+        )
 
         paint.style = Paint.Style.FILL
 
         paint.shader = if (selectedStyle) {
             LinearGradient(
-                0f, 0f, 0f, h,
+                0f,
+                0f,
+                0f,
+                h,
                 intArrayOf(
                     Color.rgb(255, 255, 255),
                     Color.rgb(191, 199, 211),
@@ -1141,7 +1597,10 @@ class ShineButton(
             )
         } else {
             LinearGradient(
-                0f, 0f, 0f, h,
+                0f,
+                0f,
+                0f,
+                h,
                 intArrayOf(
                     Color.rgb(62, 59, 51),
                     Color.rgb(24, 24, 24),
@@ -1152,7 +1611,13 @@ class ShineButton(
             )
         }
 
-        canvas.drawRoundRect(bounds, radius, radius, paint)
+        canvas.drawRoundRect(
+            bounds,
+            radius,
+            radius,
+            paint
+        )
+
         paint.shader = null
 
         val save = canvas.save()
@@ -1173,8 +1638,10 @@ class ShineButton(
             val shineWidth = w * 0.30f
 
             paint.shader = LinearGradient(
-                shineX - shineWidth, 0f,
-                shineX + shineWidth, 0f,
+                shineX - shineWidth,
+                0f,
+                shineX + shineWidth,
+                0f,
                 intArrayOf(
                     Color.TRANSPARENT,
                     Color.argb(35, 255, 210, 100),
@@ -1187,17 +1654,29 @@ class ShineButton(
             )
 
             canvas.save()
-            canvas.rotate(-12f, w / 2f, h / 2f)
-            canvas.drawRect(-w, -h, w * 2f, h * 2f, paint)
-            canvas.restore()
+            canvas.rotate(
+                -12f,
+                w / 2f,
+                h / 2f
+            )
 
+            canvas.drawRect(
+                -w,
+                -h,
+                w * 2f,
+                h * 2f,
+                paint
+            )
+
+            canvas.restore()
             paint.shader = null
         }
 
         canvas.restoreToCount(save)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (selectedStyle) 3.5f else 1.5f
+        paint.strokeWidth =
+            if (selectedStyle) 3.5f else 1.5f
 
         paint.color = if (selectedStyle) {
             Color.rgb(250, 252, 255)
@@ -1216,7 +1695,12 @@ class ShineButton(
             }
         )
 
-        canvas.drawRoundRect(bounds, radius, radius, paint)
+        canvas.drawRoundRect(
+            bounds,
+            radius,
+            radius,
+            paint
+        )
 
         paint.clearShadowLayer()
         paint.style = Paint.Style.FILL
@@ -1228,13 +1712,18 @@ class ShineButton(
         super.onAttachedToWindow()
 
         if (animateLight && animator == null) {
-            animator = ValueAnimator.ofFloat(-0.5f, 1.5f).apply {
+            animator = ValueAnimator.ofFloat(
+                -0.5f,
+                1.5f
+            ).apply {
                 setDuration(2800L)
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
 
                 addUpdateListener {
-                    shinePosition = it.animatedValue as Float
+                    shinePosition =
+                        it.animatedValue as Float
+
                     invalidate()
                 }
 
@@ -1246,6 +1735,7 @@ class ShineButton(
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+
         super.onDetachedFromWindow()
     }
 }
