@@ -43,7 +43,11 @@ const val EXTRA_JOB_ID = "job_id"
 
     private val lock = Any()
     private val activeJobs = mutableSetOf<Long>()
+    private val activeSessions = ConcurrentHashMap<Long, Long>()
 
+private val cancellationFlags =
+    ConcurrentHashMap<Long, AtomicBoolean>()
+    
     @Volatile
     private var maximumConcurrent = 2
 
