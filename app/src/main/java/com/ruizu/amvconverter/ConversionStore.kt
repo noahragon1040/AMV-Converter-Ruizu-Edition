@@ -27,7 +27,7 @@ data class NewConversionJob(
 )
 
 class ConversionStore(context: Context) :
-    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 2) {
+    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 3) {
 
     companion object {
         private const val TABLE = "conversion_jobs"
@@ -39,6 +39,7 @@ class ConversionStore(context: Context) :
         const val SAVED = "SAVED"
         const val FAILED = "FAILED"
         const val SAVE_FAILED = "SAVE FAILED"
+        const val CANCELLED = "CANCELLED"
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -57,7 +58,8 @@ class ConversionStore(context: Context) :
                 status TEXT NOT NULL,
                 progress INTEGER NOT NULL DEFAULT 0,
                 duration_ms INTEGER NOT NULL DEFAULT 0,
-                error_message TEXT
+                error_message TEXT,
+                queue_order INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -88,7 +90,8 @@ class ConversionStore(context: Context) :
                         status,
                         progress,
                         duration_ms,
-                        error_message
+                        error_message,
+                        queue_order
                     )
                     SELECT
                         id,
@@ -99,7 +102,8 @@ class ConversionStore(context: Context) :
                         status,
                         progress,
                         duration_ms,
-                        error_message
+                        error_message,
+                        id
                     FROM conversion_jobs_old
                     """.trimIndent()
                 )
@@ -109,6 +113,13 @@ class ConversionStore(context: Context) :
             } finally {
                 db.endTransaction()
             }
+        } else if (oldVersion < 3) {
+            db.execSQL(
+                "ALTER TABLE $TABLE ADD COLUMN queue_order INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "UPDATE $TABLE SET queue_order = id"
+            )
         }
     }
 
@@ -119,6 +130,14 @@ class ConversionStore(context: Context) :
 
         db.beginTransaction()
         try {
+            var nextOrder = db.rawQuery(
+                "SELECT COALESCE(MAX(queue_order), 0) FROM $TABLE",
+                null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) + 1L
+                else 1L
+            }
+
             for (job in jobs) {
                 val values = ContentValues().apply {
                     put("input_uri", job.inputUri.toString())
@@ -135,6 +154,7 @@ class ConversionStore(context: Context) :
                     put("progress", 0)
                     put("duration_ms", 0L)
                     putNull("error_message")
+                    put("queue_order", nextOrder++)
                 }
 
                 val id = db.insertOrThrow(TABLE, null, values)
@@ -160,7 +180,7 @@ class ConversionStore(context: Context) :
             null,
             null,
             null,
-            "id ASC"
+            "queue_order ASC, id ASC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 jobs.add(
@@ -226,6 +246,81 @@ class ConversionStore(context: Context) :
             "id = ?",
             arrayOf(id.toString())
         )
+    }
+
+    @Synchronized
+    fun deleteWaitingJob(id: Long): Boolean {
+        val deleted = writableDatabase.delete(
+            TABLE,
+            "id = ? AND status = ?",
+            arrayOf(id.toString(), WAITING)
+        )
+        return deleted > 0
+    }
+
+    @Synchronized
+    fun moveWaitingJob(id: Long, direction: Int): Boolean {
+        if (direction != -1 && direction != 1) return false
+
+        val waitingJobs = mutableListOf<Pair<Long, Long>>()
+
+        readableDatabase.rawQuery(
+            """
+            SELECT id, queue_order
+            FROM $TABLE
+            WHERE status = ?
+            ORDER BY queue_order ASC, id ASC
+            """.trimIndent(),
+            arrayOf(WAITING)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                waitingJobs.add(
+                    cursor.getLong(0) to cursor.getLong(1)
+                )
+            }
+        }
+
+        val currentIndex = waitingJobs.indexOfFirst {
+            it.first == id
+        }
+
+        val targetIndex = currentIndex + direction
+
+        if (
+            currentIndex < 0 ||
+            targetIndex !in waitingJobs.indices
+        ) {
+            return false
+        }
+
+        val current = waitingJobs[currentIndex]
+        val target = waitingJobs[targetIndex]
+
+        val db = writableDatabase
+        db.beginTransaction()
+
+        try {
+            db.execSQL(
+                "UPDATE $TABLE SET queue_order = -1 WHERE id = ?",
+                arrayOf(current.first)
+            )
+
+            db.execSQL(
+                "UPDATE $TABLE SET queue_order = ? WHERE id = ?",
+                arrayOf(current.second, target.first)
+            )
+
+            db.execSQL(
+                "UPDATE $TABLE SET queue_order = ? WHERE id = ?",
+                arrayOf(target.second, current.first)
+            )
+
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+
+        return true
     }
 
     @Synchronized
