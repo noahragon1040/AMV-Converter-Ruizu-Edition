@@ -680,10 +680,113 @@ class MainActivity : Activity() {
             heading.addView(percent)
 
             row.addView(heading)
-            row.addView(state)
-            row.addView(bar)
+row.addView(state)
+row.addView(bar)
 
-            queueContainer.addView(row)
+val actions = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+    setPadding(0, dp(6), 0, 0)
+}
+
+if (item.status == ConversionStore.WAITING) {
+
+    val waitingItems = videoQueue.filter {
+        it.status == ConversionStore.WAITING
+    }
+
+    val waitingIndex = waitingItems.indexOfFirst {
+        it.id == item.id
+    }
+
+    val upButton = ShineButton(
+        this, "↑", gold, false, false
+    ).apply {
+        textSize = 17f
+        isEnabled = waitingIndex > 0
+        setOnClickListener {
+            store.moveWaitingJob(item.id, -1)
+            refreshQueueFromStore()
+        }
+    }
+
+    val downButton = ShineButton(
+        this, "↓", gold, false, false
+    ).apply {
+        textSize = 17f
+        isEnabled = waitingIndex < waitingItems.lastIndex
+        setOnClickListener {
+            store.moveWaitingJob(item.id, 1)
+            refreshQueueFromStore()
+        }
+    }
+
+    val removeButton = ShineButton(
+        this, "✕ REMOVE", gold, false, false
+    ).apply {
+        textSize = 10f
+        setOnClickListener {
+            if (store.deleteWaitingJob(item.id)) {
+                refreshQueueFromStore()
+                Toast.makeText(
+                    this@MainActivity,
+                    "Video removed from queue.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    actions.addView(upButton, LinearLayout.LayoutParams(dp(42), dp(36)))
+    actions.addView(downButton, LinearLayout.LayoutParams(dp(42), dp(36)))
+    actions.addView(removeButton, LinearLayout.LayoutParams(dp(100), dp(36)))
+
+} else if (
+    item.status == ConversionStore.PREPARING ||
+    item.status == ConversionStore.CONVERTING ||
+    item.status == ConversionStore.SAVING
+) {
+
+    val cancelButton = ShineButton(
+        this, "✕ CANCEL CONVERSION", gold, false, false
+    ).apply {
+        textSize = 11f
+        setOnClickListener {
+            val cancelIntent = Intent(
+                this@MainActivity,
+                ConversionService::class.java
+            ).apply {
+                action = ConversionService.ACTION_CANCEL_JOB
+                putExtra(
+                    ConversionService.EXTRA_JOB_ID,
+                    item.id
+                )
+            }
+
+            startService(cancelIntent)
+
+            Toast.makeText(
+                this@MainActivity,
+                "Cancellation requested.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    actions.addView(
+        cancelButton,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(38)
+        )
+    )
+}
+
+if (actions.childCount > 0) {
+    row.addView(actions)
+}
+
+queueContainer.addView(row)
 
             item.progressBar = bar
             item.statusView = state
@@ -700,10 +803,15 @@ class MainActivity : Activity() {
             return
         }
 
-        val oldIds = videoQueue.map { it.id }
-        val newIds = jobs.map { it.id }
+        val oldSignature = videoQueue.map {
+    it.id to it.status
+}
 
-        if (oldIds != newIds) {
+val newSignature = jobs.map {
+    it.id to it.status
+}
+
+if (oldSignature != newSignature) {
             videoQueue.clear()
 
             jobs.forEach { job ->
