@@ -380,6 +380,10 @@ private fun updateOngoingNotification() {
         val cancellationFlag = cancellationFlags.computeIfAbsent(job.id) {
     AtomicBoolean(false)
         }
+        if (cancellationFlag.get()) {
+    store.updateJob(job.id, status = ConversionStore.STATUS_CANCELLED)
+    return
+        }
         var inputFile: File? = null
         var outputFile: File? = null
 
