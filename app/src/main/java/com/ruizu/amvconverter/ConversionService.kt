@@ -64,6 +64,9 @@ private val cancellationFlags =
         FFmpegKit.cancel(sessionId)
     }
     }
+    private fun isJobCancelled(jobId: Long): Boolean {
+    return cancellationFlags[jobId]?.get() == true
+    }
     
     override fun onCreate() {
         super.onCreate()
