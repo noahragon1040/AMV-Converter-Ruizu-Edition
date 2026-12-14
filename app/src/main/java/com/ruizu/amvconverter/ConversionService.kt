@@ -1,4 +1,3 @@
-
 package com.ruizu.amvconverter
 
 import android.app.Notification
@@ -29,11 +28,12 @@ class ConversionService : Service() {
             "com.ruizu.amvconverter.START_CONVERSION"
 
         const val EXTRA_CONCURRENCY = "concurrency"
-        const val ACTION_CANCEL_JOB =
-    "com.ruizu.amvconverter.CANCEL_JOB"
 
-const val EXTRA_JOB_ID = "job_id"
-        
+        const val ACTION_CANCEL_JOB =
+            "com.ruizu.amvconverter.CANCEL_JOB"
+
+        const val EXTRA_JOB_ID = "job_id"
+
         private const val CHANNEL_ID = "amv_conversion_channel"
         private const val RESULT_CHANNEL_ID = "amv_conversion_results"
         private const val NOTIFICATION_ID = 4101
@@ -45,29 +45,31 @@ const val EXTRA_JOB_ID = "job_id"
     private val activeJobs = mutableSetOf<Long>()
     private val activeSessions = ConcurrentHashMap<Long, Long>()
 
-private val cancellationFlags =
-    ConcurrentHashMap<Long, AtomicBoolean>()
-    
+    private val cancellationFlags =
+        ConcurrentHashMap<Long, AtomicBoolean>()
+
     @Volatile
     private var maximumConcurrent = 2
 
     @Volatile
     private var serviceStopping = false
+
     private fun cancelActiveJob(jobId: Long) {
-    val flag = cancellationFlags.computeIfAbsent(jobId) {
-        AtomicBoolean(false)
+        val flag = cancellationFlags.computeIfAbsent(jobId) {
+            AtomicBoolean(false)
+        }
+
+        flag.set(true)
+
+        activeSessions[jobId]?.let { sessionId ->
+            FFmpegKit.cancel(sessionId)
+        }
     }
 
-    flag.set(true)
-
-    activeSessions[jobId]?.let { sessionId ->
-        FFmpegKit.cancel(sessionId)
-    }
-    }
     private fun isJobCancelled(jobId: Long): Boolean {
-    return cancellationFlags[jobId]?.get() == true
+        return cancellationFlags[jobId]?.get() == true
     }
-    
+
     override fun onCreate() {
         super.onCreate()
 
@@ -85,18 +87,18 @@ private val cancellationFlags =
         startId: Int
     ): Int {
         if (intent?.action == ACTION_CANCEL_JOB) {
-    val jobId = intent.getLongExtra(
-        EXTRA_JOB_ID,
-        -1L
-    )
+            val jobId = intent.getLongExtra(
+                EXTRA_JOB_ID,
+                -1L
+            )
 
-    if (jobId >= 0L) {
-        cancelActiveJob(jobId)
-    }
+            if (jobId >= 0L) {
+                cancelActiveJob(jobId)
+            }
 
-    return START_STICKY
+            return START_STICKY
         }
-        
+
         maximumConcurrent = (
             intent?.getIntExtra(EXTRA_CONCURRENCY, 2) ?: 2
         ).coerceIn(1, 3)
@@ -144,173 +146,174 @@ private val cancellationFlags =
             )
 
             manager.createNotificationChannel(channel)
+
             val resultChannel = NotificationChannel(
-    RESULT_CHANNEL_ID,
-    "Conversion Results",
-    NotificationManager.IMPORTANCE_DEFAULT
-).apply {
-    description = "Notifies you when individual video conversions succeed or fail."
-}
-
-manager.createNotificationChannel(resultChannel)
-        }
-    }
-
-    
-private fun buildNotification(
-    message: String,
-    progress: Int? = null
-): Notification {
-
-    val openAppIntent = Intent(
-        this,
-        MainActivity::class.java
-    )
-
-    val pendingIntent = PendingIntent.getActivity(
-        this,
-        4102,
-        openAppIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or
-            PendingIntent.FLAG_IMMUTABLE
-    )
-
-    val builder = if (Build.VERSION.SDK_INT >= 26) {
-        Notification.Builder(this, CHANNEL_ID)
-    } else {
-        @Suppress("DEPRECATION")
-        Notification.Builder(this)
-    }
-
-    return builder
-        .setSmallIcon(android.R.drawable.stat_sys_download)
-        .setContentTitle("AMV Converter – Ruizu Edition")
-        .setContentText(message)
-        .setStyle(
-            Notification.BigTextStyle().bigText(message)
-        )
-        .setProgress(100, progress ?: 0, progress == null)
-        .setContentIntent(pendingIntent)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .build()
-}
-
-private fun updateNotification(
-    message: String,
-    progress: Int? = null
-) {
-    val manager = getSystemService(
-        NotificationManager::class.java
-    )
-
-    manager.notify(
-        NOTIFICATION_ID,
-        buildNotification(message, progress)
-    )
-}
-
-private fun updateOngoingNotification() {
-    val activeJobs = store.getAllJobs().filter {
-        it.status == ConversionStore.PREPARING ||
-        it.status == ConversionStore.CONVERTING ||
-        it.status == ConversionStore.SAVING
-    }
-
-    if (activeJobs.isEmpty()) {
-        updateNotification("Preparing conversions...")
-        return
-    }
-
-    val details = activeJobs.map { job ->
-        val stage = when (job.status) {
-            ConversionStore.PREPARING -> "Preparing"
-            ConversionStore.SAVING -> "Saving"
-            else -> "Converting"
-        }
-
-        "$stage: ${job.name} (${job.progress}%)"
-    }
-
-    val averageProgress = activeJobs
-        .map { it.progress.coerceIn(0, 100) }
-        .average()
-        .toInt()
-
-    updateNotification(
-        details.joinToString("\n"),
-        averageProgress
-    )
-}
-    
-    private fun showResultNotification(
-    job: ConversionJob,
-    succeeded: Boolean,
-    message: String? = null
-) {
-    val notificationId = (
-        job.id.hashCode() and 0x7fffffff
-    ).let {
-        if (it == NOTIFICATION_ID) it + 1 else it
-    }
-
-    val title = if (succeeded) {
-        "Conversion completed!"
-    } else {
-        "Conversion failed"
-    }
-
-    val details = if (succeeded) {
-        "${job.name} was successfully converted."
-    } else {
-        "${job.name}: ${message ?: "Unknown error."}"
-    }
-
-    val openAppIntent = Intent(
-        this,
-        MainActivity::class.java
-    )
-
-    val pendingIntent = PendingIntent.getActivity(
-        this,
-        notificationId,
-        openAppIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or
-            PendingIntent.FLAG_IMMUTABLE
-    )
-
-    val builder = if (Build.VERSION.SDK_INT >= 26) {
-        Notification.Builder(this, RESULT_CHANNEL_ID)
-    } else {
-        @Suppress("DEPRECATION")
-        Notification.Builder(this)
-    }
-
-    val notification = builder
-        .setSmallIcon(
-            if (succeeded) {
-                android.R.drawable.stat_sys_download_done
-            } else {
-                android.R.drawable.stat_notify_error
+                RESULT_CHANNEL_ID,
+                "Conversion Results",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description =
+                    "Notifies you when individual video conversions succeed or fail."
             }
-        )
-        .setContentTitle(title)
-        .setContentText(job.name)
-        .setStyle(
-            Notification.BigTextStyle()
-                .bigText(details)
-        )
-        .setContentIntent(pendingIntent)
-        .setAutoCancel(true)
-        .build()
 
-    val manager = getSystemService(
-        NotificationManager::class.java
-    )
-
-    manager.notify(notificationId, notification)
+            manager.createNotificationChannel(resultChannel)
+        }
     }
-    
+
+    private fun buildNotification(
+        message: String,
+        progress: Int? = null
+    ): Notification {
+
+        val openAppIntent = Intent(
+            this,
+            MainActivity::class.java
+        )
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            4102,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        return builder
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("AMV Converter – Ruizu Edition")
+            .setContentText(message)
+            .setStyle(
+                Notification.BigTextStyle().bigText(message)
+            )
+            .setProgress(100, progress ?: 0, progress == null)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun updateNotification(
+        message: String,
+        progress: Int? = null
+    ) {
+        val manager = getSystemService(
+            NotificationManager::class.java
+        )
+
+        manager.notify(
+            NOTIFICATION_ID,
+            buildNotification(message, progress)
+        )
+    }
+
+    private fun updateOngoingNotification() {
+        val activeJobs = store.getAllJobs().filter {
+            it.status == ConversionStore.PREPARING ||
+                it.status == ConversionStore.CONVERTING ||
+                it.status == ConversionStore.SAVING
+        }
+
+        if (activeJobs.isEmpty()) {
+            updateNotification("Preparing conversions...")
+            return
+        }
+
+        val details = activeJobs.map { job ->
+            val stage = when (job.status) {
+                ConversionStore.PREPARING -> "Preparing"
+                ConversionStore.SAVING -> "Saving"
+                else -> "Converting"
+            }
+
+            "$stage: ${job.name} (${job.progress}%)"
+        }
+
+        val averageProgress = activeJobs
+            .map { it.progress.coerceIn(0, 100) }
+            .average()
+            .toInt()
+
+        updateNotification(
+            details.joinToString("\n"),
+            averageProgress
+        )
+    }
+
+    private fun showResultNotification(
+        job: ConversionJob,
+        succeeded: Boolean,
+        message: String? = null
+    ) {
+        val notificationId = (
+            job.id.hashCode() and 0x7fffffff
+        ).let {
+            if (it == NOTIFICATION_ID) it + 1 else it
+        }
+
+        val title = if (succeeded) {
+            "Conversion completed!"
+        } else {
+            "Conversion failed"
+        }
+
+        val details = if (succeeded) {
+            "${job.name} was successfully converted."
+        } else {
+            "${job.name}: ${message ?: "Unknown error."}"
+        }
+
+        val openAppIntent = Intent(
+            this,
+            MainActivity::class.java
+        )
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            notificationId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, RESULT_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val notification = builder
+            .setSmallIcon(
+                if (succeeded) {
+                    android.R.drawable.stat_sys_download_done
+                } else {
+                    android.R.drawable.stat_notify_error
+                }
+            )
+            .setContentTitle(title)
+            .setContentText(job.name)
+            .setStyle(
+                Notification.BigTextStyle()
+                    .bigText(details)
+            )
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        val manager = getSystemService(
+            NotificationManager::class.java
+        )
+
+        manager.notify(notificationId, notification)
+    }
+
     private fun startPendingJobs() {
         synchronized(lock) {
             if (serviceStopping) return
@@ -375,19 +378,25 @@ private fun updateOngoingNotification() {
             }
         }
     }
-
-    private fun processJob(job: ConversionJob) {
+        private fun processJob(job: ConversionJob) {
         val cancellationFlag = cancellationFlags.computeIfAbsent(job.id) {
-    AtomicBoolean(false)
+            AtomicBoolean(false)
         }
-        if (cancellationFlag.get()) {
-    store.updateJob(job.id, status = ConversionStore.STATUS_CANCELLED)
-    return
-        }
+
         var inputFile: File? = null
         var outputFile: File? = null
 
         try {
+            if (cancellationFlag.get()) {
+                store.updateJob(
+                    job.id,
+                    ConversionStore.CANCELLED,
+                    0,
+                    0L
+                )
+                return
+            }
+
             if (job.outputTreeUri.isNullOrBlank()) {
                 throw Exception(
                     "Choose a save folder before converting."
@@ -401,7 +410,7 @@ private fun updateOngoingNotification() {
                 0L
             )
             updateOngoingNotification()
-            
+
             inputFile = File(
                 cacheDir,
                 "amv_input_${job.id}_${System.currentTimeMillis()}"
@@ -420,7 +429,9 @@ private fun updateOngoingNotification() {
             if (isJobCancelled(job.id)) {
                 store.updateJob(
                     job.id,
-                    ConversionStore.STATUS_CANCELLED
+                    ConversionStore.CANCELLED,
+                    0,
+                    0L
                 )
                 return
             }
@@ -453,7 +464,7 @@ private fun updateOngoingNotification() {
                 duration
             )
             updateOngoingNotification()
-            
+
             outputFile = File(
                 cacheDir,
                 "amv_output_${job.id}_${System.currentTimeMillis()}.amv"
@@ -470,10 +481,10 @@ private fun updateOngoingNotification() {
                     "pad=330:240:30:0:black,crop=300:240:0:0"
 
                 else ->
-    "scale=245:216:force_original_aspect_ratio=decrease," +
-    "setsar=1," +
-    "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
-    "pad=350:240:45:0:black,crop=300:240:0:0"
+                    "scale=245:216:force_original_aspect_ratio=decrease," +
+                    "setsar=1," +
+                    "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
+                    "pad=350:240:45:0:black,crop=300:240:0:0"
             }
 
             val inputPath = inputFile.absolutePath
@@ -499,13 +510,15 @@ private fun updateOngoingNotification() {
             }
 
             if (isJobCancelled(job.id)) {
-    store.updateJob(
-        job.id,
-        ConversionStore.STATUS_CANCELLED
-    )
-    return
+                store.updateJob(
+                    job.id,
+                    ConversionStore.CANCELLED,
+                    0,
+                    duration
+                )
+                return
             }
-            
+
             val finished = CountDownLatch(1)
 
             var conversionSucceeded = false
@@ -547,21 +560,25 @@ private fun updateOngoingNotification() {
 
             activeSessions[job.id] = ffmpegSession.sessionId
 
-if (cancellationFlag.get()) {
-    FFmpegKit.cancel(ffmpegSession.sessionId)
-}       
+            if (cancellationFlag.get()) {
+                FFmpegKit.cancel(ffmpegSession.sessionId)
+            }
+
             val completed = finished.await(
                 24,
                 TimeUnit.HOURS
             )
+
             if (isJobCancelled(job.id)) {
-    store.updateJob(
-        job.id,
-        ConversionStore.STATUS_CANCELLED
-    )
-    return
+                store.updateJob(
+                    job.id,
+                    ConversionStore.CANCELLED,
+                    0,
+                    duration
+                )
+                return
             }
-            
+
             if (!completed) {
                 throw Exception("Conversion timed out.")
             }
@@ -578,12 +595,15 @@ if (cancellationFlag.get()) {
             }
 
             if (isJobCancelled(job.id)) {
-    store.updateJob(
-        job.id,
-        ConversionStore.STATUS_CANCELLED
-    )
-    return
+                store.updateJob(
+                    job.id,
+                    ConversionStore.CANCELLED,
+                    0,
+                    duration
+                )
+                return
             }
+
             store.updateJob(
                 job.id,
                 ConversionStore.SAVING,
@@ -591,7 +611,7 @@ if (cancellationFlag.get()) {
                 duration
             )
             updateOngoingNotification()
-            
+
             saveOutput(job, outputFile)
 
             store.updateJob(
@@ -600,16 +620,20 @@ if (cancellationFlag.get()) {
                 100,
                 duration
             )
+
             showResultNotification(job, succeeded = true)
-            
+
         } catch (e: Exception) {
             if (isJobCancelled(job.id)) {
-    store.updateJob(
-        job.id,
-        ConversionStore.STATUS_CANCELLED
-    )
-    return
+                store.updateJob(
+                    job.id,
+                    ConversionStore.CANCELLED,
+                    0,
+                    0L
+                )
+                return
             }
+
             val message =
                 e.message ?: "Unknown conversion error."
 
@@ -633,18 +657,19 @@ if (cancellationFlag.get()) {
                 current?.durationMs ?: 0L,
                 message.take(500)
             )
-            showResultNotification(
-    job,
-    succeeded = false,
-    message = message
-)
-            
-        } finally {
-    inputFile?.delete()
-    outputFile?.delete()
 
-    activeSessions.remove(job.id)
-    cancellationFlags.remove(job.id)
+            showResultNotification(
+                job,
+                succeeded = false,
+                message = message
+            )
+
+        } finally {
+            inputFile?.delete()
+            outputFile?.delete()
+
+            activeSessions.remove(job.id)
+            cancellationFlags.remove(job.id)
         }
     }
 
@@ -686,46 +711,46 @@ if (cancellationFlag.get()) {
             )
 
         try {
-    val outputStream = contentResolver.openOutputStream(
-        destinationUri,
-        "w"
-    ) ?: throw Exception(
-        "Could not write the AMV file."
-    )
+            val outputStream = contentResolver.openOutputStream(
+                destinationUri,
+                "w"
+            ) ?: throw Exception(
+                "Could not write the AMV file."
+            )
 
-    outputStream.use { output ->
-        outputFile.inputStream().use { input ->
-            val buffer = ByteArray(8192)
+            outputStream.use { output ->
+                outputFile.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
 
-            while (true) {
-                if (isJobCancelled(job.id)) {
-                    throw Exception("Conversion cancelled.")
+                    while (true) {
+                        if (isJobCancelled(job.id)) {
+                            throw Exception("Conversion cancelled.")
+                        }
+
+                        val bytesRead = input.read(buffer)
+
+                        if (bytesRead < 0) {
+                            break
+                        }
+
+                        output.write(buffer, 0, bytesRead)
+                    }
                 }
-
-                val bytesRead = input.read(buffer)
-
-                if (bytesRead < 0) {
-                    break
-                }
-
-                output.write(buffer, 0, bytesRead)
             }
-        }
-    }
 
-    if (isJobCancelled(job.id)) {
-        throw Exception("Conversion cancelled.")
-    }
+            if (isJobCancelled(job.id)) {
+                throw Exception("Conversion cancelled.")
+            }
 
-} catch (e: Exception) {
-    if (isJobCancelled(job.id)) {
-        DocumentsContract.deleteDocument(
-            contentResolver,
-            destinationUri
-        )
-    }
+        } catch (e: Exception) {
+            if (isJobCancelled(job.id)) {
+                DocumentsContract.deleteDocument(
+                    contentResolver,
+                    destinationUri
+                )
+            }
 
-    throw e
+            throw e
         }
     }
 
