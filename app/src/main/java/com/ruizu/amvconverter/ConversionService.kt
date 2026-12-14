@@ -554,7 +554,14 @@ if (cancellationFlag.get()) {
                 24,
                 TimeUnit.HOURS
             )
-
+            if (isJobCancelled(job.id)) {
+    store.updateJob(
+        job.id,
+        ConversionStore.STATUS_CANCELLED
+    )
+    return
+            }
+            
             if (!completed) {
                 throw Exception("Conversion timed out.")
             }
@@ -570,6 +577,13 @@ if (cancellationFlag.get()) {
                 )
             }
 
+            if (isJobCancelled(job.id)) {
+    store.updateJob(
+        job.id,
+        ConversionStore.STATUS_CANCELLED
+    )
+    return
+            }
             store.updateJob(
                 job.id,
                 ConversionStore.SAVING,
@@ -589,6 +603,13 @@ if (cancellationFlag.get()) {
             showResultNotification(job, succeeded = true)
             
         } catch (e: Exception) {
+            if (isJobCancelled(job.id)) {
+    store.updateJob(
+        job.id,
+        ConversionStore.STATUS_CANCELLED
+    )
+    return
+            }
             val message =
                 e.message ?: "Unknown conversion error."
 
@@ -619,8 +640,11 @@ if (cancellationFlag.get()) {
 )
             
         } finally {
-            inputFile?.delete()
-            outputFile?.delete()
+    inputFile?.delete()
+    outputFile?.delete()
+
+    activeSessions.remove(job.id)
+    cancellationFlags.remove(job.id)
         }
     }
 
