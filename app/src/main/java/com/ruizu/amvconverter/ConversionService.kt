@@ -511,7 +511,7 @@ private fun updateOngoingNotification() {
             var conversionSucceeded = false
             var conversionError: String? = null
 
-            FFmpegKit.executeAsync(
+            val ffmpegSession = FFmpegKit.executeAsync(
                 command,
                 { session ->
                     conversionSucceeded =
@@ -545,6 +545,11 @@ private fun updateOngoingNotification() {
                 }
             )
 
+            activeSessions[job.id] = ffmpegSession.sessionId
+
+if (cancellationFlag.get()) {
+    FFmpegKit.cancel(ffmpegSession.sessionId)
+}       
             val completed = finished.await(
                 24,
                 TimeUnit.HOURS
