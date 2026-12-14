@@ -685,16 +685,48 @@ if (cancellationFlag.get()) {
                 "Could not create the AMV file in the selected folder."
             )
 
-        contentResolver.openOutputStream(
-            destinationUri,
-            "w"
-        )?.use { output ->
-            outputFile.inputStream().use { input ->
-                input.copyTo(output)
+        try {
+    val outputStream = contentResolver.openOutputStream(
+        destinationUri,
+        "w"
+    ) ?: throw Exception(
+        "Could not write the AMV file."
+    )
+
+    outputStream.use { output ->
+        outputFile.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+
+            while (true) {
+                if (isJobCancelled(job.id)) {
+                    throw Exception("Conversion cancelled.")
+                }
+
+                val bytesRead = input.read(buffer)
+
+                if (bytesRead < 0) {
+                    break
+                }
+
+                output.write(buffer, 0, bytesRead)
             }
-        } ?: throw Exception(
-            "Could not write the AMV file."
+        }
+    }
+
+    if (isJobCancelled(job.id)) {
+        throw Exception("Conversion cancelled.")
+    }
+
+} catch (e: Exception) {
+    if (isJobCancelled(job.id)) {
+        DocumentsContract.deleteDocument(
+            contentResolver,
+            destinationUri
         )
+    }
+
+    throw e
+        }
     }
 
     override fun onDestroy() {
