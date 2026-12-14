@@ -498,6 +498,14 @@ private fun updateOngoingNotification() {
                 "-f amv \"$outputPath\""
             }
 
+            if (isJobCancelled(job.id)) {
+    store.updateJob(
+        job.id,
+        ConversionStore.STATUS_CANCELLED
+    )
+    return
+            }
+            
             val finished = CountDownLatch(1)
 
             var conversionSucceeded = false
