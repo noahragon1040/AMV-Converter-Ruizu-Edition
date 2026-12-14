@@ -366,5 +366,13 @@ class ConversionStore(context: Context) :
             arrayOf(SAVED)
         )
     }
+    @Synchronized
+fun deleteFinishedJobs(): Int {
+    return writableDatabase.delete(
+        TABLE,
+        "status IN (?, ?, ?, ?)",
+        arrayOf(SAVED, FAILED, SAVE_FAILED, CANCELLED)
+    )
+}
     }
     
