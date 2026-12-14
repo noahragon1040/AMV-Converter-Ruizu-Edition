@@ -53,7 +53,18 @@ private val cancellationFlags =
 
     @Volatile
     private var serviceStopping = false
+    private fun cancelActiveJob(jobId: Long) {
+    val flag = cancellationFlags.computeIfAbsent(jobId) {
+        AtomicBoolean(false)
+    }
 
+    flag.set(true)
+
+    activeSessions[jobId]?.let { sessionId ->
+        FFmpegKit.cancel(sessionId)
+    }
+    }
+    
     override fun onCreate() {
         super.onCreate()
 
