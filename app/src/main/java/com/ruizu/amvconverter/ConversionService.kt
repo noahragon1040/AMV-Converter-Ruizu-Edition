@@ -374,6 +374,9 @@ private fun updateOngoingNotification() {
     }
 
     private fun processJob(job: ConversionJob) {
+        val cancellationFlag = cancellationFlags.computeIfAbsent(job.id) {
+    AtomicBoolean(false)
+        }
         var inputFile: File? = null
         var outputFile: File? = null
 
