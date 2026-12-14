@@ -27,7 +27,11 @@ class ConversionService : Service() {
             "com.ruizu.amvconverter.START_CONVERSION"
 
         const val EXTRA_CONCURRENCY = "concurrency"
+        const val ACTION_CANCEL_JOB =
+    "com.ruizu.amvconverter.CANCEL_JOB"
 
+const val EXTRA_JOB_ID = "job_id"
+        
         private const val CHANNEL_ID = "amv_conversion_channel"
         private const val RESULT_CHANNEL_ID = "amv_conversion_results"
         private const val NOTIFICATION_ID = 4101
