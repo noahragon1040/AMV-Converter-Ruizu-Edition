@@ -417,6 +417,14 @@ private fun updateOngoingNotification() {
                 "Could not read ${job.name}"
             )
 
+            if (isJobCancelled(job.id)) {
+                store.updateJob(
+                    job.id,
+                    ConversionStore.STATUS_CANCELLED
+                )
+                return
+            }
+
             val retriever = MediaMetadataRetriever()
 
             val hasAudio: Boolean
