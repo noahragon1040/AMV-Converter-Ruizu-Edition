@@ -54,7 +54,8 @@ class MainActivity : Activity() {
     private lateinit var fillButton: ShineButton
     private lateinit var stretchButton: ShineButton
     private lateinit var queueContainer: LinearLayout
-
+    private lateinit var clearQueueButton: ShineButton
+    
     private lateinit var concurrencyOne: ShineButton
     private lateinit var concurrencyTwo: ShineButton
     private lateinit var concurrencyThree: ShineButton
@@ -501,7 +502,27 @@ class MainActivity : Activity() {
         }
 
         root.addView(queueContainer, matchWidth())
+        clearQueueButton = ShineButton(
+    this, "✕   CLEAR QUEUE", gold, false, true
+).apply {
+    textSize = 13f
+    visibility = View.GONE
 
+    setOnClickListener {
+        val removed = store.deleteFinishedJobs()
+
+        refreshQueueFromStore()
+
+        Toast.makeText(
+            this@MainActivity,
+            "$removed finished video(s) cleared.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
+root.addView(clearQueueButton, buttonParams(46))
+        
         progressBar = ProgressBar(this).apply {
             isIndeterminate = true
             indeterminateTintList =
@@ -1280,11 +1301,32 @@ class MainActivity : Activity() {
 
         queueRunning = activeCount > 0
 
-        selectedFile.text = when (jobs.size) {
-            0 -> "No videos selected"
-            1 -> jobs.first().name
-            else -> "${jobs.size} videos in queue"
-        }
+        val unfinishedJobs = jobs.filter {
+    it.status == ConversionStore.WAITING ||
+        it.status == ConversionStore.PREPARING ||
+        it.status == ConversionStore.CONVERTING ||
+        it.status == ConversionStore.SAVING
+}
+
+selectedFile.text = when (unfinishedJobs.size) {
+    0 -> "No videos selected"
+    1 -> unfinishedJobs.first().name
+    else -> "${unfinishedJobs.size} videos in queue"
+}
+
+val finishedStatuses = listOf(
+    ConversionStore.SAVED,
+    ConversionStore.FAILED,
+    ConversionStore.SAVE_FAILED,
+    ConversionStore.CANCELLED
+)
+
+clearQueueButton.visibility =
+    if (jobs.any { it.status in finishedStatuses }) {
+        View.VISIBLE
+    } else {
+        View.GONE
+    }
 
         progressBar.visibility =
             if (queueRunning) View.VISIBLE else View.GONE
