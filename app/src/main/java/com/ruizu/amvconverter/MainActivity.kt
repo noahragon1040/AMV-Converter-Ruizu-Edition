@@ -51,15 +51,13 @@ class MainActivity : Activity() {
     private lateinit var chooseButton: ShineButton
     private lateinit var saveLocationButton: ShineButton
     private lateinit var saveLocationText: TextView
-    private lateinit var fitButton: ShineButton
-    private lateinit var fillButton: ShineButton
-    private lateinit var stretchButton: ShineButton
     private lateinit var queueContainer: LinearLayout
-    private lateinit var clearQueueButton: ShineButton
-    
-    private lateinit var concurrencyOne: ShineButton
-    private lateinit var concurrencyTwo: ShineButton
-    private lateinit var concurrencyThree: ShineButton
+private lateinit var clearQueueButton: ShineButton
+
+private lateinit var sizingModeButton: ShineButton
+private lateinit var sameSizeButton: ShineButton
+private lateinit var individualSizeButton: ShineButton
+private lateinit var sizingControls: LinearLayout
 
     private lateinit var drawerPanel: LinearLayout
     private lateinit var drawerContent: LinearLayout
@@ -72,6 +70,7 @@ class MainActivity : Activity() {
         val name: String,
         var progress: Int,
         var status: String,
+        var sizingMode: String,
         var progressBar: ProgressBar? = null,
         var statusView: TextView? = null,
         var percentView: TextView? = null
@@ -80,8 +79,9 @@ class MainActivity : Activity() {
     private val videoQueue = ArrayList<QueueItem>()
 
     private var saveTreeUri: Uri? = null
-    private var concurrency = 2
-    private var queueRunning = false
+    private var concurrency = 5
+private var sizingSelectionMode = "all"
+private var queueRunning = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -320,141 +320,6 @@ class MainActivity : Activity() {
             setMargins(dp(2), dp(10), dp(2), dp(5))
         })
 
-        val sizingTitle = TextView(this).apply {
-            text = "—  VIDEO SIZING  —"
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(gold)
-            letterSpacing = 0.12f
-            setShadowLayer(6f, 0f, 1f, Color.BLACK)
-            setPadding(0, dp(8), 0, dp(13))
-        }
-
-        drawerContent.addView(sizingTitle, matchWidth())
-
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        fitButton = ShineButton(
-            this, "FIT\nENTIRE\nVIDEO", gold, true, true
-        )
-
-        fillButton = ShineButton(
-            this, "FILL\nSCREEN", gold, false, true
-        )
-
-        stretchButton = ShineButton(
-            this, "STRETCH\nTO SCREEN", gold, false, true
-        )
-
-        listOf(
-            fitButton to "fit",
-            fillButton to "fill",
-            stretchButton to "stretch"
-        ).forEach { (button, mode) ->
-
-            val params = LinearLayout.LayoutParams(
-                0, dp(100), 1f
-            ).apply {
-                setMargins(dp(3), 0, dp(3), 0)
-            }
-
-            button.textSize = 12f
-
-            button.setOnClickListener {
-                prefs.edit().putString(
-                    "sizing_mode", mode
-                ).apply()
-
-                updateModeButtons(mode)
-            }
-
-            modeRow.addView(button, params)
-        }
-
-        drawerContent.addView(modeRow, matchWidth())
-
-        updateModeButtons(
-            prefs.getString("sizing_mode", "fit") ?: "fit"
-        )
-
-        val details = TextView(this).apply {
-            text = "300 × 240    •    15 FPS    •    22,050 Hz MONO"
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(lightGold)
-            letterSpacing = 0.03f
-            setShadowLayer(5f, 0f, 1f, Color.BLACK)
-            setPadding(0, dp(20), 0, dp(12))
-        }
-
-        drawerContent.addView(details, matchWidth())
-
-        val concurrencyTitle = TextView(this).apply {
-            text = "—  SIMULTANEOUS CONVERSIONS  —"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(gold)
-            letterSpacing = 0.06f
-            setPadding(0, dp(7), 0, dp(7))
-        }
-
-        drawerContent.addView(concurrencyTitle, matchWidth())
-
-        val concurrencyRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        concurrencyOne = ShineButton(
-            this, "1 VIDEO", gold, false, true
-        )
-
-        concurrencyTwo = ShineButton(
-            this, "2 VIDEOS", gold, true, true
-        )
-
-        concurrencyThree = ShineButton(
-            this, "3 VIDEOS", gold, false, true
-        )
-
-        listOf(
-            concurrencyOne to 1,
-            concurrencyTwo to 2,
-            concurrencyThree to 3
-        ).forEach { (button, count) ->
-
-            button.textSize = 11f
-
-            button.setOnClickListener {
-                concurrency = count
-                prefs.edit().putInt(
-                    "conversion_concurrency", count
-                ).apply()
-                updateConcurrencyButtons()
-            }
-
-            concurrencyRow.addView(
-                button,
-                LinearLayout.LayoutParams(
-                    0, dp(48), 1f
-                ).apply {
-                    setMargins(dp(3), 0, dp(3), 0)
-                }
-            )
-        }
-
-        concurrency = prefs.getInt(
-            "conversion_concurrency", 2
-        ).coerceIn(1, 3)
-
-        updateConcurrencyButtons()
-
-        drawerContent.addView(concurrencyRow, matchWidth())
         val helpHeading = TextView(this).apply {
             text = "—  HELP & ABOUT  —"
             textSize = 13f
@@ -476,6 +341,134 @@ class MainActivity : Activity() {
 
         drawerContent.addView(helpButton, buttonParams(50))
 
+        
+        // VIDEO SIZING CONTROLS
+        sizingSelectionMode = prefs.getString(
+            "sizing_selection_mode", "all"
+        ) ?: "all"
+
+        sizingControls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(8), dp(9), dp(12))
+        }
+
+        val sizingHeading = TextView(this).apply {
+            text = "—  VIDEO SIZING  —"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(gold)
+            letterSpacing = 0.08f
+            setPadding(0, dp(4), 0, dp(9))
+        }
+
+        sizingControls.addView(sizingHeading, matchWidth())
+
+        val sizingModeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        sameSizeButton = ShineButton(
+            this, "SAME SIZE FOR ALL", gold, false, true
+        ).apply {
+            textSize = 10f
+            setOnClickListener {
+                sizingSelectionMode = "all"
+                prefs.edit().putString(
+                    "sizing_selection_mode", "all"
+                ).apply()
+
+                val currentSize = prefs.getString(
+                    "sizing_mode", "fit"
+                ) ?: "fit"
+
+                store.updateAllWaitingJobsSizingMode(currentSize)
+                refreshQueueFromStore()
+                updateSizingControls()
+            }
+        }
+
+        individualSizeButton = ShineButton(
+            this, "INDIVIDUAL VIDEO SIZES", gold, false, true
+        ).apply {
+            textSize = 10f
+            setOnClickListener {
+                sizingSelectionMode = "individual"
+                prefs.edit().putString(
+                    "sizing_selection_mode", "individual"
+                ).apply()
+
+                updateSizingControls()
+                buildQueueRows()
+            }
+        }
+
+        sizingModeRow.addView(
+            sameSizeButton,
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+        )
+
+        sizingModeRow.addView(
+            individualSizeButton,
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+        )
+
+        sizingControls.addView(sizingModeRow, matchWidth())
+
+        sizingModeButton = ShineButton(
+            this, "VIDEO SIZE: FIT ENTIRE VIDEO  ▾", gold, false, true
+        ).apply {
+            textSize = 12f
+
+            setOnClickListener {
+                val menu = PopupMenu(this@MainActivity, this)
+
+                menu.menu.add("Fit Entire Video")
+                menu.menu.add("Fill Screen")
+                menu.menu.add("Stretch to Screen")
+
+                menu.setOnMenuItemClickListener { item ->
+                    val selectedMode = when (item.title.toString()) {
+                        "Fill Screen" -> "fill"
+                        "Stretch to Screen" -> "stretch"
+                        else -> "fit"
+                    }
+
+                    prefs.edit().putString(
+                        "sizing_mode", selectedMode
+                    ).apply()
+
+                    store.updateAllWaitingJobsSizingMode(selectedMode)
+
+                    text = "VIDEO SIZE: ${
+                        item.title.toString().uppercase()
+                    }  ▾"
+
+                    refreshQueueFromStore()
+                    true
+                }
+
+                menu.show()
+            }
+        }
+
+        sizingControls.addView(
+            sizingModeButton,
+            LinearLayout.LayoutParams(
+                -1, dp(44)
+            ).apply {
+                setMargins(dp(3), dp(8), dp(3), 0)
+            }
+        )
+
+        root.addView(sizingControls, matchWidth())
+
+        updateSizingControls()
+        
         val queueTitle = TextView(this).apply {
             text = "—  CONVERSION QUEUE  —"
             textSize = 15f
@@ -1043,17 +1036,32 @@ root.addView(clearQueueButton, buttonParams(46))
             setMargins(0, dp(3), 0, dp(3))
         }
 
-    private fun updateModeButtons(mode: String) {
-        fitButton.setSelectedStyle(mode == "fit")
-        fillButton.setSelectedStyle(mode == "fill")
-        stretchButton.setSelectedStyle(mode == "stretch")
-    }
+    
+    private fun updateSizingControls() {
+        val isAllMode = sizingSelectionMode == "all"
 
-    private fun updateConcurrencyButtons() {
-        concurrencyOne.setSelectedStyle(concurrency == 1)
-        concurrencyTwo.setSelectedStyle(concurrency == 2)
-        concurrencyThree.setSelectedStyle(concurrency == 3)
+        sameSizeButton.setSelectedStyle(isAllMode)
+        individualSizeButton.setSelectedStyle(!isAllMode)
+
+        sizingModeButton.visibility = if (isAllMode) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
+        val selectedSize = prefs.getString(
+            "sizing_mode", "fit"
+        ) ?: "fit"
+
+        val label = when (selectedSize) {
+            "fill" -> "FILL SCREEN"
+            "stretch" -> "STRETCH TO SCREEN"
+            else -> "FIT ENTIRE VIDEO"
+        }
+
+        sizingModeButton.text = "VIDEO SIZE: $label  ▾"
     }
+    
 
     private fun chooseSaveLocation() {
         if (queueRunning) return
@@ -1248,11 +1256,75 @@ root.addView(clearQueueButton, buttonParams(46))
             heading.addView(name)
             heading.addView(percent)
 
+            
             row.addView(heading)
             row.addView(state)
             row.addView(bar)
 
+            if (
+                sizingSelectionMode == "individual" &&
+                item.status == ConversionStore.WAITING
+            ) {
+                val sizeButton = ShineButton(
+                    this,
+                    "VIDEO SIZE: ${
+                        when (item.sizingMode) {
+                            "fill" -> "FILL SCREEN"
+                            "stretch" -> "STRETCH TO SCREEN"
+                            else -> "FIT ENTIRE VIDEO"
+                        }
+                    }  ▾",
+                    gold,
+                    false,
+                    false
+                ).apply {
+                    textSize = 10f
+
+                    setOnClickListener {
+                        val menu = PopupMenu(this@MainActivity, this)
+
+                        menu.menu.add("Fit Entire Video")
+                        menu.menu.add("Fill Screen")
+                        menu.menu.add("Stretch to Screen")
+
+                        menu.setOnMenuItemClickListener { selected ->
+                            val newMode = when (
+                                selected.title.toString()
+                            ) {
+                                "Fill Screen" -> "fill"
+                                "Stretch to Screen" -> "stretch"
+                                else -> "fit"
+                            }
+
+                            if (
+                                store.updateWaitingJobSizingMode(
+                                    item.id,
+                                    newMode
+                                )
+                            ) {
+                                refreshQueueFromStore()
+                            }
+
+                            true
+                        }
+
+                        menu.show()
+                    }
+                }
+
+                row.addView(
+                    sizeButton,
+                    LinearLayout.LayoutParams(
+                        -1,
+                        dp(36)
+                    ).apply {
+                        setMargins(0, dp(5), 0, dp(2))
+                    }
+                )
+            }
+
             val actions = LinearLayout(this).apply {
+                
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 setPadding(0, dp(6), 0, 0)
@@ -1383,12 +1455,13 @@ root.addView(clearQueueButton, buttonParams(46))
             return
         }
 
+        
         val oldSignature = videoQueue.map {
-            it.id to it.status
+            Triple(it.id, it.status, it.sizingMode)
         }
 
         val newSignature = jobs.map {
-            it.id to it.status
+            Triple(it.id, it.status, it.sizingMode)
         }
 
         if (oldSignature != newSignature) {
@@ -1401,7 +1474,8 @@ root.addView(clearQueueButton, buttonParams(46))
                         uri = Uri.parse(job.inputUri),
                         name = job.name,
                         progress = job.progress,
-                        status = job.status
+                        status = job.status,
+                        sizingMode = job.sizingMode
                     )
                 )
             }
@@ -1414,13 +1488,14 @@ root.addView(clearQueueButton, buttonParams(46))
 
                 item.progress = job.progress
                 item.status = job.status
+                item.sizingMode = job.sizingMode
 
                 item.progressBar?.progress = job.progress
                 item.statusView?.text = job.status
                 item.percentView?.text = "${job.progress}%"
             }
         }
-
+        
         val activeStatuses = listOf(
             ConversionStore.PREPARING,
             ConversionStore.CONVERTING,
@@ -1481,13 +1556,9 @@ clearQueueButton.visibility =
         convertButton.isEnabled =
             !queueRunning && waitingCount > 0
 
-        fitButton.isEnabled = !queueRunning
-        fillButton.isEnabled = !queueRunning
-        stretchButton.isEnabled = !queueRunning
-
-        concurrencyOne.isEnabled = !queueRunning
-        concurrencyTwo.isEnabled = !queueRunning
-        concurrencyThree.isEnabled = !queueRunning
+        sizingModeButton.isEnabled = !queueRunning
+        sameSizeButton.isEnabled = !queueRunning
+        individualSizeButton.isEnabled = !queueRunning
 
         statusText.text = when {
             queueRunning ->
@@ -1538,21 +1609,19 @@ clearQueueButton.visibility =
         store.setOutputFolderForWaitingJobs(saveTreeUri!!)
 
         concurrency = prefs.getInt(
-            "conversion_concurrency",
-            2
-        ).coerceIn(1, 3)
+        concurrency = 5
 
-        val serviceIntent = Intent(
-            this,
-            ConversionService::class.java
-        ).apply {
-            action = ConversionService.ACTION_START
+val serviceIntent = Intent(
+    this,
+    ConversionService::class.java
+).apply {
+    action = ConversionService.ACTION_START
 
-            putExtra(
-                ConversionService.EXTRA_CONCURRENCY,
-                concurrency
-            )
-        }
+    putExtra(
+        ConversionService.EXTRA_CONCURRENCY,
+        5
+    )
+}
 
         try {
             if (Build.VERSION.SDK_INT >= 26) {
