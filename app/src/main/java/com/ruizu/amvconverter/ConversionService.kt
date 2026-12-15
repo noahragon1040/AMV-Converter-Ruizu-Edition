@@ -471,7 +471,7 @@ class ConversionService : Service() {
             )
 
             val videoFilter = when (job.sizingMode) {
-            val videoFilter = when (job.sizingMode) {
+
     "fill" ->
         "scale=300:240:force_original_aspect_ratio=increase," +
         "crop=300:240," +
