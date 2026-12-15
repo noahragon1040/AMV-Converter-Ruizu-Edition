@@ -27,6 +27,7 @@ import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import android.view.View
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import android.widget.*
 import android.text.TextUtils
@@ -561,8 +562,152 @@ root.addView(clearQueueButton, buttonParams(46))
             addView(root)
         }
 
-        val screen = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(5, 6, 8))
+        val screen = object : FrameLayout(this) {
+
+    private var downX = 0f
+    private var downY = 0f
+    private var startTranslation = 0f
+    private var drawerWasOpen = false
+    private var draggingDrawer = false
+
+    private val touchSlop =
+        android.view.ViewConfiguration.get(this@MainActivity)
+            .scaledTouchSlop
+
+    override fun onInterceptTouchEvent(
+        event: MotionEvent
+    ): Boolean {
+
+        when (event.actionMasked) {
+
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                draggingDrawer = false
+
+                drawerWasOpen =
+                    ::drawerPanel.isInitialized &&
+                    drawerPanel.visibility == View.VISIBLE
+
+                if (drawerWasOpen) {
+                    startTranslation = drawerPanel.translationX
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+
+                if (
+                    !draggingDrawer &&
+                    kotlin.math.abs(dx) > touchSlop &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy)
+                ) {
+                    val width = if (::drawerPanel.isInitialized) {
+                        drawerPanel.layoutParams.width
+                    } else {
+                        0
+                    }
+
+                    val shouldOpen =
+                        !drawerWasOpen &&
+                        downX <= dp(24) &&
+                        dx > 0
+
+                    val shouldClose =
+                        drawerWasOpen &&
+                        downX <= width &&
+                        dx < 0
+
+                    if (shouldOpen || shouldClose) {
+                        draggingDrawer = true
+
+                        if (!drawerWasOpen) {
+                            drawerScrim.visibility = View.VISIBLE
+                            drawerPanel.visibility = View.VISIBLE
+                            drawerPanel.translationX = -width.toFloat()
+                            drawerScrim.alpha = 0f
+                            startTranslation = -width.toFloat()
+                        }
+
+                        return true
+                    }
+                }
+            }
+        }
+
+        return false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+
+        if (!draggingDrawer) return false
+
+        val width = drawerPanel.layoutParams.width.toFloat()
+
+        when (event.actionMasked) {
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+
+                drawerPanel.translationX =
+                    (startTranslation + dx).coerceIn(-width, 0f)
+
+                val progress =
+                    (drawerPanel.translationX + width) / width
+
+                drawerScrim.alpha = progress * 0.72f
+            }
+
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
+
+                val shouldOpen =
+                    drawerPanel.translationX > -width / 2f
+
+                draggingDrawer = false
+
+                if (shouldOpen) {
+                    drawerPanel.animate()
+                        .translationX(0f)
+                        .setDuration(180L)
+                        .start()
+
+                    drawerScrim.animate()
+                        .alpha(0.72f)
+                        .setDuration(180L)
+                        .start()
+
+                } else {
+                    drawerPanel.animate()
+                        .translationX(-width)
+                        .setDuration(180L)
+                        .withEndAction {
+                            drawerPanel.visibility = View.GONE
+                        }
+                        .start()
+
+                    drawerScrim.animate()
+                        .alpha(0f)
+                        .setDuration(180L)
+                        .withEndAction {
+                            drawerScrim.visibility = View.GONE
+                        }
+                        .start()
+                }
+            }
+        }
+
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+}.apply {
+    setBackgroundColor(Color.rgb(5, 6, 8))
         }
 
         screen.addView(
