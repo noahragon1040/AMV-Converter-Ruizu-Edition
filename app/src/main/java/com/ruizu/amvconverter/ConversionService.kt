@@ -49,7 +49,7 @@ class ConversionService : Service() {
         ConcurrentHashMap<Long, AtomicBoolean>()
 
     @Volatile
-    private var maximumConcurrent = 2
+    private var maximumConcurrent = 5
 
     @Volatile
     private var serviceStopping = false
@@ -100,8 +100,8 @@ class ConversionService : Service() {
         }
 
         maximumConcurrent = (
-            intent?.getIntExtra(EXTRA_CONCURRENCY, 2) ?: 2
-        ).coerceIn(1, 3)
+            intent?.getIntExtra(EXTRA_CONCURRENCY, 5) ?: 5
+        ).coerceIn(1, 5)
 
         serviceStopping = false
 
