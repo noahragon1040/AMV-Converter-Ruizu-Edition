@@ -471,20 +471,23 @@ class ConversionService : Service() {
             )
 
             val videoFilter = when (job.sizingMode) {
-                "fill" ->
-                    "scale=300:240:force_original_aspect_ratio=increase," +
-                    "crop=300:240," +
-                    "pad=330:240:30:0:black,crop=300:240:0:0"
+            val videoFilter = when (job.sizingMode) {
+    "fill" ->
+        "scale=300:240:force_original_aspect_ratio=increase," +
+        "crop=300:240," +
+        "pad=330:240:30:0:black,crop=300:240:0:0"
 
-                "stretch" ->
-                    "scale=300:240," +
-                    "pad=330:240:30:0:black,crop=300:240:0:0"
+    "stretch" ->
+        "scale=245:228," +
+        "setsar=1," +
+        "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
+        "pad=350:240:45:0:black,crop=300:240:0:0"
 
-                else ->
-                    "scale=245:216:force_original_aspect_ratio=decrease," +
-                    "setsar=1," +
-                    "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
-                    "pad=350:240:45:0:black,crop=300:240:0:0"
+    else ->
+        "scale=245:218:force_original_aspect_ratio=decrease," +
+        "setsar=1," +
+        "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
+        "pad=350:240:45:0:black,crop=300:240:0:0"
             }
 
             val inputPath = inputFile.absolutePath
