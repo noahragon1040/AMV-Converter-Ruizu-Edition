@@ -248,6 +248,37 @@ class ConversionStore(context: Context) :
         )
     }
 
+        @Synchronized
+    fun updateWaitingJobSizingMode(id: Long, sizingMode: String): Boolean {
+        if (sizingMode !in listOf("fit", "fill", "stretch")) return false
+
+        val values = ContentValues().apply {
+            put("sizing_mode", sizingMode)
+        }
+
+        return writableDatabase.update(
+            TABLE,
+            values,
+            "id = ? AND status = ?",
+            arrayOf(id.toString(), WAITING)
+        ) > 0
+    }
+
+    @Synchronized
+    fun updateAllWaitingJobsSizingMode(sizingMode: String): Int {
+        if (sizingMode !in listOf("fit", "fill", "stretch")) return 0
+
+        val values = ContentValues().apply {
+            put("sizing_mode", sizingMode)
+        }
+
+        return writableDatabase.update(
+            TABLE,
+            values,
+            "status = ?",
+            arrayOf(WAITING)
+        )
+    } 
     @Synchronized
     fun deleteWaitingJob(id: Long): Boolean {
         val deleted = writableDatabase.delete(
