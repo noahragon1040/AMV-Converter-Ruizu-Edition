@@ -172,6 +172,18 @@ private var queueRunning = false
 
         drawerContent.addView(drawerSubtitle, matchWidth())
 
+        val historyButton = ShineButton(
+    this, "▤   CONVERSION HISTORY", gold, false, true
+).apply {
+    textSize = 14f
+    setOnClickListener {
+        closeDrawer()
+        showConversionHistory()
+    }
+}
+
+drawerContent.addView(historyButton, buttonParams(52))
+        
         val settingsHeading = TextView(this).apply {
             text = "—  OUTPUT & CONVERSION  —"
             textSize = 13f
@@ -1022,6 +1034,252 @@ root.addView(clearQueueButton, buttonParams(46))
             .show()
     }
 
+
+    private fun showConversionHistory() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            setBackgroundColor(Color.rgb(12, 13, 16))
+        }
+
+        val intro = TextView(this).apply {
+            text = "Your completed and failed conversions are saved here."
+            textSize = 12f
+            setTextColor(platinum)
+            setPadding(0, 0, 0, dp(12))
+        }
+        content.addView(intro)
+
+        val cleanupHeading = TextView(this).apply {
+            text = "HISTORY CLEANUP"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(gold)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(8))
+        }
+        content.addView(cleanupHeading)
+
+        val cleanupRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(cleanupRow)
+
+        val historyList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(historyList)
+        }
+
+        content.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("CONVERSION HISTORY")
+            .setView(content)
+            .setPositiveButton("CLOSE", null)
+            .create()
+
+        fun renderHistory() {
+            historyList.removeAllViews()
+
+            val entries = store.getHistory()
+
+            if (entries.isEmpty()) {
+                val empty = TextView(this).apply {
+                    text = "No conversion history yet."
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(lightGold)
+                    setPadding(0, dp(30), 0, dp(30))
+                }
+                historyList.addView(empty)
+                return
+            }
+
+            entries.forEach { entry ->
+                val mode = when (entry.sizingMode) {
+                    "fill" -> "Fill Screen"
+                    "stretch" -> "Stretch To Screen"
+                    else -> "Fit Entire Video"
+                }
+
+                val date = java.text.SimpleDateFormat(
+                    "MMM d, yyyy  h:mm a",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(entry.convertedAt))
+
+                val successful =
+                    entry.resultStatus == ConversionStore.SAVED
+
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = GradientDrawable().apply {
+                        setColor(Color.rgb(27, 28, 31))
+                        cornerRadius = dp(10).toFloat()
+                        setStroke(dp(1), gold)
+                    }
+                    isClickable = true
+                    isFocusable = true
+                }
+
+                val name = TextView(this).apply {
+                    text = entry.inputName
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(platinum)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                }
+
+                val result = TextView(this).apply {
+                    text = if (successful) {
+                        "SUCCESSFUL"
+                    } else {
+                        entry.resultStatus
+                    }
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(
+                        if (successful) {
+                            Color.rgb(130, 220, 145)
+                        } else {
+                            Color.rgb(255, 125, 115)
+                        }
+                    )
+                    setPadding(0, dp(4), 0, dp(2))
+                }
+
+                val info = TextView(this).apply {
+                    text = "$date\n$mode  •  ${entry.durationMs / 1000}s"
+                    textSize = 11f
+                    setTextColor(lightGold)
+                }
+
+                row.addView(name)
+                row.addView(result)
+                row.addView(info)
+
+                row.setOnClickListener {
+                    val details =
+                        "INPUT VIDEO\n${entry.inputName}\n\n" +
+                        "RESULT\n${entry.resultStatus}\n\n" +
+                        "DATE\n$date\n\n" +
+                        "VIDEO SIZING\n$mode\n\n" +
+                        "DURATION\n${entry.durationMs / 1000} seconds\n\n" +
+                        "OUTPUT FILE\n${entry.outputName ?: "Not available"}\n\n" +
+                        "OUTPUT DETAILS\n${entry.outputDetails.ifBlank { "Not available" }}\n\n" +
+                        "ERROR DETAILS\n${entry.errorMessage ?: "None"}"
+
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("CONVERSION DETAILS")
+                        .setMessage(details)
+                        .setPositiveButton("CLOSE", null)
+                        .show()
+                }
+
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(0, dp(4), 0, dp(4))
+                }
+
+                historyList.addView(row, params)
+            }
+        }
+
+        fun addCleanupButton(
+            label: String,
+            days: Int
+        ) {
+            val button = ShineButton(
+                this, label, gold, false, false
+            ).apply {
+                textSize = 11f
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Clean conversion history?")
+                        .setMessage(
+                            "This will remove older entries and keep only the most recent $label."
+                        )
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("CONTINUE") { _, _ ->
+                            val cutoff = System.currentTimeMillis() -
+                                days.toLong() * 24L * 60L * 60L * 1000L
+
+                            val removed = store.deleteHistoryBefore(cutoff)
+                            renderHistory()
+
+                            Toast.makeText(
+                                this@MainActivity,
+                                "$removed older history item(s) removed.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .show()
+                }
+            }
+
+            cleanupRow.addView(
+                button,
+                buttonParams(42)
+            )
+        }
+
+        addCleanupButton("KEEP LAST 24 HOURS", 1)
+        addCleanupButton("KEEP LAST 7 DAYS", 7)
+        addCleanupButton("KEEP LAST 30 DAYS", 30)
+
+        val clearAllButton = ShineButton(
+            this, "CLEAR ALL HISTORY", gold, false, false
+        ).apply {
+            textSize = 11f
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Delete all history?")
+                    .setMessage(
+                        "This permanently clears every conversion history entry. This cannot be undone."
+                    )
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("DELETE ALL") { _, _ ->
+                        val removed = store.deleteAllHistory()
+                        renderHistory()
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "$removed history item(s) deleted.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .show()
+            }
+        }
+
+        cleanupRow.addView(
+            clearAllButton,
+            buttonParams(42)
+        )
+
+        renderHistory()
+        dialog.show()
+
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
+    }
+    
     private fun matchWidth(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
