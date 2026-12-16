@@ -654,6 +654,9 @@ private fun releaseCpuWakeLock() {
 
             saveOutput(job, outputFile)
 
+
+            val outputName = saveOutput(job, outputFile)
+
             store.updateJob(
                 job.id,
                 ConversionStore.SAVED,
@@ -661,7 +664,20 @@ private fun releaseCpuWakeLock() {
                 duration
             )
 
+            store.addHistory(
+                jobId = job.id,
+                inputName = job.name,
+                convertedAt = System.currentTimeMillis(),
+                sizingMode = job.sizingMode,
+                resultStatus = "SUCCESS",
+                outputName = outputName,
+                durationMs = duration,
+                errorMessage = null,
+                outputDetails = "300 x 240, 15 FPS, AMV video, yuvj420p, ADPCM IMA AMV audio, 22050 Hz mono"
+            )
+
             showResultNotification(job, succeeded = true)
+            
 
         } catch (e: Exception) {
             if (isJobCancelled(job.id)) {
@@ -698,6 +714,19 @@ private fun releaseCpuWakeLock() {
                 message.take(500)
             )
 
+
+            store.addHistory(
+                jobId = job.id,
+                inputName = job.name,
+                convertedAt = System.currentTimeMillis(),
+                sizingMode = job.sizingMode,
+                resultStatus = failedStatus,
+                outputName = null,
+                durationMs = current?.durationMs ?: 0L,
+                errorMessage = message.take(500),
+                outputDetails = "300 x 240, 15 FPS, AMV video, yuvj420p, ADPCM IMA AMV audio, 22050 Hz mono"
+            )
+            
             showResultNotification(
                 job,
                 succeeded = false,
@@ -716,7 +745,7 @@ private fun releaseCpuWakeLock() {
     private fun saveOutput(
         job: ConversionJob,
         outputFile: File
-    ) {
+    ):String {
         val folderString = job.outputTreeUri
             ?: throw Exception("No save folder selected.")
 
@@ -798,6 +827,8 @@ val outputName = "${baseName}_${sizingSuffix}_${job.id}.amv"
 
             throw e
         }
+
+        return outputName
     }
 
     override fun onDestroy() {
