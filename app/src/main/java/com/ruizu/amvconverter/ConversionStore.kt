@@ -19,6 +19,19 @@ data class ConversionJob(
     val errorMessage: String?
 )
 
+data class ConversionHistoryEntry(
+    val id: Long,
+    val jobId: Long,
+    val inputName: String,
+    val convertedAt: Long,
+    val sizingMode: String,
+    val resultStatus: String,
+    val outputName: String?,
+    val durationMs: Long,
+    val errorMessage: String?,
+    val outputDetails: String
+)
+
 data class NewConversionJob(
     val inputUri: Uri,
     val name: String,
@@ -27,11 +40,12 @@ data class NewConversionJob(
 )
 
 class ConversionStore(context: Context) :
-    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 3) {
+    SQLiteOpenHelper(context, "amv_conversion_queue.db", null, 4) {
 
     companion object {
         private const val TABLE = "conversion_jobs"
-
+        private const val HISTORY_TABLE = "conversion_history"
+        
         const val WAITING = "WAITING"
         const val PREPARING = "PREPARING"
         const val CONVERTING = "CONVERTING"
@@ -43,7 +57,8 @@ class ConversionStore(context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        createJobsTable(db)
+    createJobsTable(db)
+    createHistoryTable(db)
     }
 
     private fun createJobsTable(db: SQLiteDatabase) {
@@ -65,6 +80,25 @@ class ConversionStore(context: Context) :
         )
     }
 
+    private fun createHistoryTable(db: SQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS $HISTORY_TABLE (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id INTEGER NOT NULL,
+            input_name TEXT NOT NULL,
+            converted_at INTEGER NOT NULL,
+            sizing_mode TEXT NOT NULL,
+            result_status TEXT NOT NULL,
+            output_name TEXT,
+            duration_ms INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT,
+            output_details TEXT NOT NULL
+        )
+        """.trimIndent()
+    )
+    }
+    
     override fun onUpgrade(
         db: SQLiteDatabase,
         oldVersion: Int,
@@ -120,6 +154,9 @@ class ConversionStore(context: Context) :
             db.execSQL(
                 "UPDATE $TABLE SET queue_order = id"
             )
+        }
+        if (oldVersion < 4) {
+    createHistoryTable(db)
         }
     }
 
@@ -405,5 +442,121 @@ fun deleteFinishedJobs(): Int {
         arrayOf(SAVED, FAILED, SAVE_FAILED, CANCELLED)
     )
 }
+
+    @Synchronized
+    fun addHistory(
+        jobId: Long,
+        inputName: String,
+        convertedAt: Long,
+        sizingMode: String,
+        resultStatus: String,
+        outputName: String?,
+        durationMs: Long,
+        errorMessage: String?,
+        outputDetails: String
+    ): Long {
+        val values = ContentValues().apply {
+            put("job_id", jobId)
+            put("input_name", inputName)
+            put("converted_at", convertedAt)
+            put("sizing_mode", sizingMode)
+            put("result_status", resultStatus)
+
+            if (outputName == null) {
+                putNull("output_name")
+            } else {
+                put("output_name", outputName)
+            }
+
+            put("duration_ms", durationMs)
+
+            if (errorMessage == null) {
+                putNull("error_message")
+            } else {
+                put("error_message", errorMessage)
+            }
+
+            put("output_details", outputDetails)
+        }
+
+        return writableDatabase.insert(
+            HISTORY_TABLE,
+            null,
+            values
+        )
+    }
+
+    @Synchronized
+    fun getHistory(): List<ConversionHistoryEntry> {
+        val entries = mutableListOf<ConversionHistoryEntry>()
+
+        readableDatabase.query(
+            HISTORY_TABLE,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "converted_at DESC, id DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                entries.add(
+                    ConversionHistoryEntry(
+                        id = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("id")
+                        ),
+                        jobId = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("job_id")
+                        ),
+                        inputName = cursor.getString(
+                            cursor.getColumnIndexOrThrow("input_name")
+                        ),
+                        convertedAt = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("converted_at")
+                        ),
+                        sizingMode = cursor.getString(
+                            cursor.getColumnIndexOrThrow("sizing_mode")
+                        ),
+                        resultStatus = cursor.getString(
+                            cursor.getColumnIndexOrThrow("result_status")
+                        ),
+                        outputName = cursor.getString(
+                            cursor.getColumnIndexOrThrow("output_name")
+                        ),
+                        durationMs = cursor.getLong(
+                            cursor.getColumnIndexOrThrow("duration_ms")
+                        ),
+                        errorMessage = cursor.getString(
+                            cursor.getColumnIndexOrThrow("error_message")
+                        ),
+                        outputDetails = cursor.getString(
+                            cursor.getColumnIndexOrThrow("output_details")
+                        )
+                    )
+                )
+            }
+        }
+
+        return entries
+    }
+
+    @Synchronized
+    fun deleteHistoryBefore(timestamp: Long): Int {
+        return writableDatabase.delete(
+            HISTORY_TABLE,
+            "converted_at < ?",
+            arrayOf(timestamp.toString())
+        )
+    }
+
+    @Synchronized
+    fun deleteAllHistory(): Int {
+        return writableDatabase.delete(
+            HISTORY_TABLE,
+            null,
+            null
+        )
+    }
+    
     }
     
