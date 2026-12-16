@@ -1608,20 +1608,21 @@ clearQueueButton.visibility =
 
         store.setOutputFolderForWaitingJobs(saveTreeUri!!)
 
-        concurrency = prefs.getInt(
+        
         concurrency = 5
 
-val serviceIntent = Intent(
-    this,
-    ConversionService::class.java
-).apply {
-    action = ConversionService.ACTION_START
+        val serviceIntent = Intent(
+            this,
+            ConversionService::class.java
+        ).apply {
+            action = ConversionService.ACTION_START
 
-    putExtra(
-        ConversionService.EXTRA_CONCURRENCY,
-        5
-    )
-}
+            putExtra(
+                ConversionService.EXTRA_CONCURRENCY,
+                5
+            )
+        }
+        
 
         try {
             if (Build.VERSION.SDK_INT >= 26) {
