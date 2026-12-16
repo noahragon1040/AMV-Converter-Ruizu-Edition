@@ -11,6 +11,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.provider.DocumentsContract
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
@@ -35,12 +36,14 @@ class ConversionService : Service() {
         const val EXTRA_JOB_ID = "job_id"
 
         private const val CHANNEL_ID = "amv_conversion_channel"
-        private const val RESULT_CHANNEL_ID = "amv_conversion_results"
+        private const val RESULT_CHANNEL_ID = "amv_conversion_results_v2"
         private const val NOTIFICATION_ID = 4101
     }
 
     private lateinit var store: ConversionStore
 
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+    
     private val lock = Any()
     private val activeJobs = mutableSetOf<Long>()
     private val activeSessions = ConcurrentHashMap<Long, Long>()
@@ -69,7 +72,31 @@ class ConversionService : Service() {
     private fun isJobCancelled(jobId: Long): Boolean {
         return cancellationFlags[jobId]?.get() == true
     }
+    private fun acquireCpuWakeLock() {
+    if (cpuWakeLock?.isHeld == true) return
 
+    val powerManager =
+        getSystemService(POWER_SERVICE) as PowerManager
+
+    cpuWakeLock = powerManager.newWakeLock(
+        PowerManager.PARTIAL_WAKE_LOCK,
+        "$packageName:AMVConversion"
+    ).apply {
+        setReferenceCounted(false)
+        acquire()
+    }
+}
+
+private fun releaseCpuWakeLock() {
+    cpuWakeLock?.let { wakeLock ->
+        if (wakeLock.isHeld) {
+            wakeLock.release()
+        }
+    }
+
+    cpuWakeLock = null
+}
+    
     override fun onCreate() {
         super.onCreate()
 
@@ -106,6 +133,7 @@ class ConversionService : Service() {
         serviceStopping = false
 
         startForegroundSafely()
+        acquireCpuWakeLock()
         startPendingJobs()
 
         return START_STICKY
@@ -148,14 +176,15 @@ class ConversionService : Service() {
             manager.createNotificationChannel(channel)
 
             val resultChannel = NotificationChannel(
-                RESULT_CHANNEL_ID,
-                "Conversion Results",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description =
-                    "Notifies you when individual video conversions succeed or fail."
+    RESULT_CHANNEL_ID,
+    "Conversion Results",
+    NotificationManager.IMPORTANCE_HIGH
+).apply {
+    description =
+        "Alerts you when individual video conversions succeed or fail."
+    enableVibration(false)
+    setShowBadge(true)
             }
-
             manager.createNotificationChannel(resultChannel)
         }
     }
@@ -369,6 +398,7 @@ class ConversionService : Service() {
                     "All conversions finished."
                 )
 
+                releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             } else {
@@ -478,7 +508,7 @@ class ConversionService : Service() {
         "pad=330:240:30:0:black,crop=300:240:0:0"
 
     "stretch" ->
-        "scale=245:180," +
+        "scale=245:160," +
         "setsar=1," +
         "pad=270:240:(ow-iw)/2:(oh-ih)/2:black," +
         "pad=350:240:45:0:black,crop=300:240:0:0"
@@ -758,8 +788,9 @@ class ConversionService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        store.close()
+    releaseCpuWakeLock()
+    super.onDestroy()
+    store.close()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
