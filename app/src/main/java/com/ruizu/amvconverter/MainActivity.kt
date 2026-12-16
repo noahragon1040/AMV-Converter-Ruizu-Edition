@@ -429,12 +429,12 @@ private var queueRunning = false
 
                 menu.menu.add("Fit Entire Video")
                 menu.menu.add("Fill Screen")
-                menu.menu.add("Stretch to Screen")
+                menu.menu.add("Stretch To Screen")
 
                 menu.setOnMenuItemClickListener { item ->
                     val selectedMode = when (item.title.toString()) {
                         "Fill Screen" -> "fill"
-                        "Stretch to Screen" -> "stretch"
+                        "Stretch To Screen" -> "stretch"
                         else -> "fit"
                     }
 
@@ -1002,7 +1002,7 @@ root.addView(clearQueueButton, buttonParams(46))
                     "Stretch To Screen fills the display by stretching the picture.\n\n" +
 
                     "CONVERSION SPEED\n" +
-                    "Choose 1, 2, or 3 simultaneous conversions. " +
+                    "Choose 1, 2, 3 or more simultaneous conversions. " +
                     "More simultaneous jobs may use more memory and battery.\n\n" +
 
                     "QUEUE CONTROLS\n" +
@@ -1038,28 +1038,28 @@ root.addView(clearQueueButton, buttonParams(46))
 
     
     private fun updateSizingControls() {
-        val isAllMode = sizingSelectionMode == "all"
+    val isAllMode = sizingSelectionMode == "all"
 
-        sameSizeButton.setSelectedStyle(isAllMode)
-        individualSizeButton.setSelectedStyle(!isAllMode)
+    sameSizeButton.setSelectedStyle(isAllMode)
+    individualSizeButton.setSelectedStyle(!isAllMode)
 
-        sizingModeButton.visibility = if (isAllMode) {
-            View.VISIBLE
-        } else {
-            View.GONE
-        }
+    sizingModeButton.visibility = if (isAllMode) {
+        View.VISIBLE
+    } else {
+        View.GONE
+    }
 
-        val selectedSize = prefs.getString(
-            "sizing_mode", "fit"
-        ) ?: "fit"
+    val selectedSize = prefs.getString(
+        "sizing_mode", "fit"
+    ) ?: "fit"
 
-        val label = when (selectedSize) {
-            "fill" -> "FILL SCREEN"
-            "stretch" -> "STRETCH TO SCREEN"
-            else -> "FIT ENTIRE VIDEO"
-        }
+    val label = when (selectedSize) {
+        "fill" -> "Fill Screen"
+        "stretch" -> "Stretch To Screen"
+        else -> "Fit Entire Video"
+    }
 
-        sizingModeButton.text = "VIDEO SIZE: $label  ▾"
+    sizingModeButton.text = "VIDEO SIZE: $label  ▾"
     }
     
 
@@ -1230,11 +1230,95 @@ root.addView(clearQueueButton, buttonParams(46))
             }
 
             val state = TextView(this).apply {
-                text = item.status
-                textSize = 10f
-                setTextColor(gold)
-                setPadding(0, dp(2), 0, dp(3))
+    text = item.status
+    textSize = 10f
+    setTextColor(gold)
+    setPadding(0, dp(2), 0, dp(3))
+}
+
+val stateRow = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+}
+
+state.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+stateRow.addView(state)
+
+if (sizingSelectionMode == "individual") {
+
+    val modeLabel = when (item.sizingMode) {
+        "fill" -> "Fill Screen"
+        "stretch" -> "Stretch To Screen"
+        else -> "Fit Entire Video"
+    }
+
+    val sizeButton = TextView(this).apply {
+        text = if (item.status == ConversionStore.WAITING) {
+            "$modeLabel  ▾"
+        } else {
+            modeLabel
+        }
+
+        textSize = 10f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(lightGold)
+        gravity = Gravity.CENTER
+        setPadding(dp(9), dp(6), dp(9), dp(6))
+        maxLines = 1
+
+        background = GradientDrawable().apply {
+            setColor(Color.rgb(55, 45, 29))
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), gold)
+        }
+
+        if (item.status == ConversionStore.WAITING) {
+            setOnClickListener {
+                val menu = PopupMenu(
+                    this@MainActivity,
+                    this
+                )
+
+                menu.menu.add("Fit Entire Video")
+                menu.menu.add("Fill Screen")
+                menu.menu.add("Stretch To Screen")
+
+                menu.setOnMenuItemClickListener { selected ->
+                    val newMode = when (
+                        selected.title.toString()
+                    ) {
+                        "Fill Screen" -> "fill"
+                        "Stretch To Screen" -> "stretch"
+                        else -> "fit"
+                    }
+
+                    if (
+                        store.updateWaitingJobSizingMode(
+                            item.id,
+                            newMode
+                        )
+                    ) {
+                        refreshQueueFromStore()
+                    }
+
+                    true
+                }
+
+                menu.show()
             }
+        } else {
+            alpha = 0.8f
+        }
+    }
+
+    stateRow.addView(
+        sizeButton,
+        LinearLayout.LayoutParams(
+            -2,
+            dp(30)
+        )
+    )
+}
 
             val bar = ProgressBar(
                 this,
@@ -1258,13 +1342,10 @@ root.addView(clearQueueButton, buttonParams(46))
 
             
             row.addView(heading)
-            row.addView(state)
+            row.addView(stateRow)
             row.addView(bar)
 
-            if (
-                sizingSelectionMode == "individual" &&
-                item.status == ConversionStore.WAITING
-            ) {
+            
                 val sizeButton = ShineButton(
                     this,
                     "VIDEO SIZE: ${
@@ -1285,14 +1366,14 @@ root.addView(clearQueueButton, buttonParams(46))
 
                         menu.menu.add("Fit Entire Video")
                         menu.menu.add("Fill Screen")
-                        menu.menu.add("Stretch to Screen")
+                        menu.menu.add("Stretch To Screen")
 
                         menu.setOnMenuItemClickListener { selected ->
                             val newMode = when (
                                 selected.title.toString()
                             ) {
                                 "Fill Screen" -> "fill"
-                                "Stretch to Screen" -> "stretch"
+                                "Stretch To Screen" -> "stretch"
                                 else -> "fit"
                             }
 
