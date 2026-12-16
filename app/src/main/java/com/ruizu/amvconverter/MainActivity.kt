@@ -1344,65 +1344,8 @@ if (sizingSelectionMode == "individual") {
             row.addView(heading)
             row.addView(stateRow)
             row.addView(bar)
-
-            
-                val sizeButton = ShineButton(
-                    this,
-                    "VIDEO SIZE: ${
-                        when (item.sizingMode) {
-                            "fill" -> "FILL SCREEN"
-                            "stretch" -> "STRETCH TO SCREEN"
-                            else -> "FIT ENTIRE VIDEO"
-                        }
-                    }  ▾",
-                    gold,
-                    false,
-                    false
-                ).apply {
-                    textSize = 10f
-
-                    setOnClickListener {
-                        val menu = PopupMenu(this@MainActivity, this)
-
-                        menu.menu.add("Fit Entire Video")
-                        menu.menu.add("Fill Screen")
-                        menu.menu.add("Stretch To Screen")
-
-                        menu.setOnMenuItemClickListener { selected ->
-                            val newMode = when (
-                                selected.title.toString()
-                            ) {
-                                "Fill Screen" -> "fill"
-                                "Stretch To Screen" -> "stretch"
-                                else -> "fit"
-                            }
-
-                            if (
-                                store.updateWaitingJobSizingMode(
-                                    item.id,
-                                    newMode
-                                )
-                            ) {
-                                refreshQueueFromStore()
-                            }
-
-                            true
-                        }
-
-                        menu.show()
-                    }
-                }
-
-                row.addView(
-                    sizeButton,
-                    LinearLayout.LayoutParams(
-                        -1,
-                        dp(36)
-                    ).apply {
-                        setMargins(0, dp(5), 0, dp(2))
-                    }
-                )
-            }
+ 
+                
 
             val actions = LinearLayout(this).apply {
                 
