@@ -72,6 +72,13 @@ class ConversionService : Service() {
     private fun isJobCancelled(jobId: Long): Boolean {
         return cancellationFlags[jobId]?.get() == true
     }
+    private fun sizingModeLabel(mode: String): String {
+    return when (mode) {
+        "fill" -> "Fill Screen"
+        "stretch" -> "Stretch To Screen"
+        else -> "Fit Entire Video"
+    }
+    }
     private fun acquireCpuWakeLock() {
     if (cpuWakeLock?.isHeld == true) return
 
@@ -261,7 +268,7 @@ private fun releaseCpuWakeLock() {
                 else -> "Converting"
             }
 
-            "$stage: ${job.name} (${job.progress}%)"
+            "$stage: ${job.name} — ${sizingModeLabel(job.sizingMode)} (${job.progress}%)"
         }
 
         val averageProgress = activeJobs
@@ -293,9 +300,9 @@ private fun releaseCpuWakeLock() {
         }
 
         val details = if (succeeded) {
-            "${job.name} was successfully converted."
-        } else {
-            "${job.name}: ${message ?: "Unknown error."}"
+    "${job.name} — ${sizingModeLabel(job.sizingMode)} was successfully converted."
+} else {
+    "${job.name} — ${sizingModeLabel(job.sizingMode)}: ${message ?: "Unknown error."}"
         }
 
         val openAppIntent = Intent(
@@ -731,7 +738,13 @@ private fun releaseCpuWakeLock() {
             "Converted_Video"
         }
 
-        val outputName = "${baseName}_${job.id}.amv"
+        val sizingSuffix = when (job.sizingMode) {
+    "fill" -> "Fill_Screen"
+    "stretch" -> "Stretch_To_Screen"
+    else -> "Fit_Entire_Video"
+}
+
+val outputName = "${baseName}_${sizingSuffix}_${job.id}.amv"
 
         val destinationUri =
             DocumentsContract.createDocument(
