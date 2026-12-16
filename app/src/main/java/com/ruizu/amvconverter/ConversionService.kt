@@ -652,8 +652,6 @@ private fun releaseCpuWakeLock() {
             )
             updateOngoingNotification()
 
-            saveOutput(job, outputFile)
-
 
             val outputName = saveOutput(job, outputFile)
 
